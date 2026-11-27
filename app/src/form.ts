@@ -9,6 +9,7 @@
 import { profilLu1g } from './annexe';
 import { lireNombre, nombreAffiche } from 'aedificium-ui';
 import type { Approche, Approche2e, ClasseConsequences, Risque } from 'sol-ec7';
+import { facteursGlobaux, type FacteurGlobal, type SeuilsGlobaux } from '../../src/global';
 import { defautsGraviteCoherente, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
 import { textes } from './textes';
 
@@ -74,16 +75,26 @@ export interface Saisie {
   xc: string;
   yc: string;
   R: string;
+  /** Methode classique : coefficients globaux facultatifs (hors Eurocode). */
+  methodeClassique: boolean;
+  FminRupture: string;
+  FminArrachement: string;
+  FminGlissement: string;
+  FminRenversement: string;
+  FminPortance: string;
+  FminStabilite: string;
 }
 
 export interface Calcul {
   donnees: DonneesMur;
+  /** Seuils de la methode classique ; null si elle est desactivee. */
+  global: SeuilsGlobaux | null;
 }
 
 export type Lecture = { ok: true; calcul: Calcul } | { ok: false; message: string };
 
-/** Le resultat du noyau, avec la generation. */
-export type Resultat = ResultatMur & { generation: Generation };
+/** Le resultat du noyau, avec la generation et les eventuels coefficients globaux. */
+export type Resultat = ResultatMur & { generation: Generation; global: FacteurGlobal[] | null };
 
 /** Les cinq valeurs de la gravite coherente, en texte. */
 export type DefautsFhwa = Pick<Saisie, 'KsurKa0' | 'KsurKaZ0' | 'z0' | 'muPo0' | 'muPoZ0'>;
@@ -142,6 +153,13 @@ export function saisieParDefaut(): Saisie {
     xc: '1',
     yc: '8',
     R: '7,5',
+    methodeClassique: false,
+    FminRupture: '2,5',
+    FminArrachement: '2,5',
+    FminGlissement: '3',
+    FminRenversement: '3',
+    FminPortance: '3',
+    FminStabilite: '1,5',
   };
 }
 
@@ -172,6 +190,13 @@ function cuPositif(brut: string, champ: string): number {
 function diviseur(brut: string, champ: string): number {
   if (brut.trim() === '') throw new Refus(textes().refus.diviseurVide(champ));
   return nb(brut, champ);
+}
+
+/** Seuil de la methode classique : strictement positif. */
+function seuil(brut: string, champ: string): number {
+  const v = nb(brut, champ);
+  if (!(v > 0)) throw new Refus(textes().refus.seuilGlobal(champ, brut));
+  return v;
 }
 
 /** Convertit la saisie ; refuse en nommant le premier champ illisible. */
@@ -254,7 +279,20 @@ export function lireSaisie(s: Saisie): Lecture {
       armature,
       cercle,
     };
-    return { ok: true, calcul: { donnees } };
+
+    // Methode classique : les seuils ne sont lus que si elle est active.
+    const global: SeuilsGlobaux | null = s.methodeClassique
+      ? {
+          rupture: seuil(s.FminRupture, c.FminRupture),
+          arrachement: seuil(s.FminArrachement, c.FminArrachement),
+          glissement: seuil(s.FminGlissement, c.FminGlissement),
+          renversement: seuil(s.FminRenversement, c.FminRenversement),
+          portance: seuil(s.FminPortance, c.FminPortance),
+          stabilite: seuil(s.FminStabilite, c.FminStabilite),
+        }
+      : null;
+
+    return { ok: true, calcul: { donnees, global } };
   } catch (e) {
     if (e instanceof Refus) return { ok: false, message: e.message };
     throw e;
@@ -266,7 +304,11 @@ export function lireSaisie(s: Saisie): Lecture {
  * le message est celui du noyau.
  */
 export function verifier(calcul: Calcul): Resultat {
-  return { ...verifierMur(calcul.donnees), generation: calcul.donnees.generation };
+  return {
+    ...verifierMur(calcul.donnees),
+    generation: calcul.donnees.generation,
+    global: calcul.global === null ? null : facteursGlobaux(calcul.donnees, calcul.global),
+  };
 }
 
 /**
@@ -358,5 +400,12 @@ export function relire(contenu: string): Saisie {
     xc: texteOu(brut.xc, d.xc),
     yc: texteOu(brut.yc, d.yc),
     R: texteOu(brut.R, d.R),
+    methodeClassique: boolOu(brut.methodeClassique, d.methodeClassique),
+    FminRupture: texteOu(brut.FminRupture, d.FminRupture),
+    FminArrachement: texteOu(brut.FminArrachement, d.FminArrachement),
+    FminGlissement: texteOu(brut.FminGlissement, d.FminGlissement),
+    FminRenversement: texteOu(brut.FminRenversement, d.FminRenversement),
+    FminPortance: texteOu(brut.FminPortance, d.FminPortance),
+    FminStabilite: texteOu(brut.FminStabilite, d.FminStabilite),
   };
 }

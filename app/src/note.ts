@@ -52,6 +52,11 @@ function verificationsDe(r: Resultat): VerificationNote[] {
     ligne(nom(v.renversement, r.renversement.nom), cl.renversement, r.renversement.taux),
   ];
   if (r.excentricite !== null) liste.push(ligne(v.excentricite, cl.excentricite, r.excentricite.taux));
+  // Methode classique : une verification par coefficient global, en dernier.
+  if (r.global !== null) {
+    const g = t.global;
+    liste.push(...r.global.map((f) => ligne(ponctuer(`${g.nomNote}, ${g.noteFacteurs[f.nom]}`), 'F ≥ Fmin', f.taux)));
+  }
   return liste;
 }
 

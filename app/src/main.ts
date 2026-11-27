@@ -111,7 +111,8 @@ function ecrireSaisie(): void {
     const cle = e.dataset.champ;
     if (cle === undefined) continue;
     const v = (saisie as unknown as Racine)[cle];
-    e.value = cle === 'galvanise' ? (v === true ? 'oui' : 'non') : String(v);
+    if (e instanceof HTMLInputElement && e.type === 'checkbox') e.checked = v === true;
+    else e.value = cle === 'galvanise' ? (v === true ? 'oui' : 'non') : String(v);
   }
   ajusterAffichage();
 }
@@ -159,6 +160,10 @@ function ajusterAffichage(): void {
   }
   for (const z of formulaire.querySelectorAll<HTMLElement>('[data-si-profil]')) {
     z.hidden = z.dataset.siProfil !== saisie.profilNormatif;
+  }
+  // Methode classique : ses six seuils ne s'affichent que si elle est active.
+  for (const z of formulaire.querySelectorAll<HTMLElement>('[data-si-methode]')) {
+    z.hidden = z.dataset.siMethode !== String(saisie.methodeClassique);
   }
   // ANB 2022 : l'approche est DA1, liste grisee (`lireSaisie` passe DA1 de toute facon).
   const approche = formulaire.querySelector<HTMLSelectElement>('[data-champ="approche1"]');
@@ -258,7 +263,12 @@ function lireEdition(cible: EventTarget | null): void {
   if (!(cible instanceof HTMLInputElement || cible instanceof HTMLSelectElement)) return;
   const cle = cible.dataset.champ;
   if (cle === undefined) return;
-  (saisie as unknown as Racine)[cle] = cle === 'galvanise' ? cible.value === 'oui' : cible.value;
+  (saisie as unknown as Racine)[cle] =
+    cible instanceof HTMLInputElement && cible.type === 'checkbox'
+      ? cible.checked
+      : cle === 'galvanise'
+        ? cible.value === 'oui'
+        : cible.value;
   recalculer();
 }
 

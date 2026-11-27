@@ -244,3 +244,35 @@ Lancement DeepSeek arrete a 45 tours (max-turns) avant le compte rendu et le com
 **Points douteux** : `vue.ts` etait interdit ; l'executant y a remplace l'unite « ans » ecrite en dur par `e.uniteDureeVie` et les symboles `d_u`, `répartition` par `t_d`, `d_R` (le symbole francais restait dans la version anglaise). Changement juge fonde, garde.
 
 **Statut des tests** (relances par la conception) : anglais 23/23, form 21/21, page 13/13, vue 70/70, dessin 30/30, note 50/50, noyau 26/26 ; typage 0 erreur.
+
+## Lot G4 : coefficients de sécurité globaux (méthode classique)
+
+Tâche unique de `PLAN-lot-G4.md`, exécutée en séance claude-ds. Aucun commit.
+
+**Fichiers modifiés**
+- `app/src/form.ts` : `Saisie` gagne `methodeClassique` (booléen, défaut `false`) et les six seuils textuels (`FminRupture`, `FminArrachement`, `FminGlissement`, `FminRenversement`, `FminPortance`, `FminStabilite`, défauts `2,5`, `2,5`, `3`, `3`, `3`, `1,5`) ; `Calcul` gagne `global: SeuilsGlobaux | null` ; `Resultat` gagne `global: FacteurGlobal[] | null` ; `relire` lit le booléen par `boolOu` et les seuils par `texteOu` ; `lireSaisie` construit `global` et le refuse si un seuil est illisible ou ≤ 0 ; `verifier` appelle `facteursGlobaux`.
+- `app/src/vue.ts` : dans `verdictsHtml`, section `data-groupe="global"` ajoutée en dernier quand `r.global` n'est pas nul : une carte `data-verification="global-<nom>"` par facteur, jauge, taux, `F = … ≥ Fmin = …` (ou `&lt;` si dépassé), note de méthode.
+- `app/src/note.ts` : `verificationsDe` ajoute une vérification par coefficient global, en dernier, clause `F ≥ Fmin`, `ok = conforme`.
+- `app/src/textes.ts` : `refus.seuilGlobal`, six libellés de refus `F requis, …`, et un bloc `global` (titre, note, libellés des six facteurs, nom de note, mots de note) en FR et en EN, de même structure.
+- `app/src/main.ts` (liage seulement) : le liage générique écrit `checked` pour une case à cocher (et le lit de même) ; `ajusterAffichage` masque les six seuils via `data-si-methode`.
+- `app/index.html` et `app/en/index.html` : fieldset « Méthode classique » / « Classical method » juste avant « Génération et coefficients » / « Generation and factors » : case `data-champ="methodeClassique"`, six champs décimaux, note des valeurs usuelles. Squelette d'attributs identique entre les deux pages.
+
+**Décisions**
+- Les six seuils ne sont lus que si `methodeClassique` est vrai : une valeur invalide laissée dans un champ masqué ne bloque pas le calcul (attendu par `g4-global.test.ts`).
+- Lecture par `nb()` (mêmes messages qu'ailleurs) plus un contrôle `> 0` dans un helper `seuil()` ; refus nommant le champ et la valeur saisie.
+- `r.global` est calculé par `facteursGlobaux` du noyau, jamais recopié : une seule source de vérité pour `F`, `Fmin`, `taux`, `conforme`.
+- La carte est marquée `depasse` sur `taux > 1`, et le détail affiche `&lt;` dans ce cas (jamais de promesse de conformité).
+- Section des verdicts et vérifications de note ajoutées en dernier, après les vérifications Eurocode.
+- Textes FR/EN de même structure ; aucune chaîne française ne subsiste dans le rendu EN (vérifié par `anglais.test.ts`).
+
+**Points douteux**
+- `npx tsc --noEmit -p .` rapporte 6 erreurs, toutes en `src/formules.ts:17` : membres `CartoucheXlsx`, `ClasseurCalcul`, `GroupeXlsx`, `LigneCalculXlsx`, `LigneDonneeXlsx`, `VerificationXlsx` absents des exports d'`aedificium-ui`. Ce fichier est non suivi (`?? src/formules.ts`), antérieur à la séance, hors des fichiers cités et dans `src/` (interdit). Aucune erreur ne vient d'un fichier modifié.
+- Le gabarit « Méthode classique » a été placé avant le bloc de génération, comme demandé ; il s'applique donc aux deux générations sans distinction.
+- La case à cocher est liée au même événement `input` que les autres champs : un clic recalcule immédiatement.
+- `boolOu` retombe sur `false` pour toute valeur autre que `true` (fichiers JSON anciens sans le champ) : comportement attendu par le test de compatibilité.
+
+**Statut des tests**
+- `npx vitest run tests/app/g4-global.test.ts` : 6/6 réussis.
+- `npx vitest run` (suite complète) : 12 fichiers, 257/257 tests réussis (107 s).
+- `npx tsc --noEmit -p .` : 6 erreurs, toutes préexistantes dans `src/formules.ts` (ci-dessus) ; aucune dans les fichiers modifiés.
+- Aucun fichier de `tests/`, `src/`, `vite.config.ts` ni `package.json` modifié ; aucun commit.

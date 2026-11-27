@@ -22,6 +22,7 @@ const FR = {
     phi: (champ: string, brut: string) => `${champ} : l’angle doit être strictement compris entre 0 et 90 degrés, « ${brut} » saisi.`,
     cu: (champ: string, brut: string) => `${champ} : valeur strictement positive attendue, « ${brut} » saisi.`,
     diviseurVide: (champ: string) => `${champ} : diviseur à saisir, la norme n’en donne pas.`,
+    seuilGlobal: (champ: string, brut: string) => `${champ} : coefficient global strictement positif attendu, « ${brut} » saisi.`,
     format: (recu: string, attendu: string) => `Fichier non reconnu : le champ format vaut « ${recu} », « ${attendu} » attendu.`,
     /** Libelles des champs de la saisie, tels qu'ils apparaissent dans les refus. */
     champs: {
@@ -60,12 +61,40 @@ const FR = {
       R: 'rayon R du cercle imposé (m)',
       gRt: 'γ_Rt (rupture)',
       gRpo: 'γ_R,po (arrachement)',
+      FminRupture: 'F requis, rupture des armatures',
+      FminArrachement: 'F requis, arrachement',
+      FminGlissement: 'F requis, glissement',
+      FminRenversement: 'F requis, renversement',
+      FminPortance: 'F requis, portance',
+      FminStabilite: 'F requis, stabilité générale',
     },
   },
   /** Page : messages de cablage (main.ts). */
   page: {
     elementAbsent: (selecteur: string) => `Élément absent de la page : ${selecteur}`,
     defautsIllisibles: 'Valeurs FHWA non remplies : saisir d’abord φ’k du remblai renforcé, entre 0 et 90 degrés.',
+  },
+  /** Methode classique : coefficients globaux facultatifs (verdicts et note). */
+  global: {
+    titre: 'Méthode classique : coefficients globaux (hors Eurocode)',
+    note: 'F = résistant / moteur, valeurs caractéristiques, action variable favorable non comptée.',
+    facteurs: {
+      rupture: 'Rupture des armatures',
+      arrachement: 'Arrachement',
+      glissement: 'Glissement',
+      renversement: 'Renversement',
+      portance: 'Portance',
+      stabilite: 'Stabilité générale',
+    },
+    nomNote: 'Coefficient global',
+    noteFacteurs: {
+      rupture: 'rupture',
+      arrachement: 'arrachement',
+      glissement: 'glissement',
+      renversement: 'renversement',
+      portance: 'portance',
+      stabilite: 'stabilité générale',
+    },
   },
   /** Vue : verdicts, volets, lits et blocs du resultat (vue.ts). */
   vue: {
@@ -252,6 +281,7 @@ const EN: Textes = {
     phi: (champ: string, brut: string) => `${champ}: the angle must lie strictly between 0 and 90 degrees, got “${brut}”.`,
     cu: (champ: string, brut: string) => `${champ}: a strictly positive value is expected, got “${brut}”.`,
     diviseurVide: (champ: string) => `${champ}: divisor to enter, the standard gives none.`,
+    seuilGlobal: (champ: string, brut: string) => `${champ}: strictly positive global factor expected, got “${brut}”.`,
     format: (recu: string, attendu: string) => `Unknown file: the format field is “${recu}”, expected “${attendu}”.`,
     champs: {
       H: 'height of the block H (m)',
@@ -289,11 +319,39 @@ const EN: Textes = {
       R: 'radius R of the imposed circle (m)',
       gRt: 'γ_Rt (rupture)',
       gRpo: 'γ_R,po (pull-out)',
+      FminRupture: 'required F, reinforcement breakage',
+      FminArrachement: 'required F, pull-out',
+      FminGlissement: 'required F, sliding',
+      FminRenversement: 'required F, overturning',
+      FminPortance: 'required F, bearing',
+      FminStabilite: 'required F, overall stability',
     },
   },
   page: {
     elementAbsent: (selecteur: string) => `Element missing from the page: ${selecteur}`,
     defautsIllisibles: 'FHWA values not filled: first enter φ’k of the reinforced fill, between 0 and 90 degrees.',
+  },
+  /** Classical method: optional global factors (verdicts and note). */
+  global: {
+    titre: 'Classical method: global factors (outside Eurocode)',
+    note: 'F = resistance / driving, characteristic values, favourable variable action not counted.',
+    facteurs: {
+      rupture: 'Reinforcement breakage',
+      arrachement: 'Pull-out',
+      glissement: 'Sliding',
+      renversement: 'Overturning',
+      portance: 'Bearing',
+      stabilite: 'Overall stability',
+    },
+    nomNote: 'Global factor',
+    noteFacteurs: {
+      rupture: 'breakage',
+      arrachement: 'pull-out',
+      glissement: 'sliding',
+      renversement: 'overturning',
+      portance: 'bearing',
+      stabilite: 'overall stability',
+    },
   },
   vue: {
     nonCalculable: 'not computable',

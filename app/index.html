@@ -269,6 +269,44 @@
           </fieldset>
 
           <fieldset>
+            <legend>Méthode classique</legend>
+            <label>
+              <input type="checkbox" data-champ="methodeClassique" />
+              <span>Afficher les coefficients globaux</span>
+            </label>
+            <div data-si-methode="true" hidden>
+              <label>
+                <span>F requis, rupture des armatures</span>
+                <input type="text" inputmode="decimal" data-champ="FminRupture" />
+              </label>
+              <label>
+                <span>F requis, arrachement</span>
+                <input type="text" inputmode="decimal" data-champ="FminArrachement" />
+              </label>
+              <label>
+                <span>F requis, glissement</span>
+                <input type="text" inputmode="decimal" data-champ="FminGlissement" />
+              </label>
+              <label>
+                <span>F requis, renversement</span>
+                <input type="text" inputmode="decimal" data-champ="FminRenversement" />
+              </label>
+              <label>
+                <span>F requis, portance</span>
+                <input type="text" inputmode="decimal" data-champ="FminPortance" />
+              </label>
+              <label>
+                <span>F requis, stabilité générale</span>
+                <input type="text" inputmode="decimal" data-champ="FminStabilite" />
+              </label>
+            </div>
+            <p class="note">
+              Hors Eurocode. Valeurs usuelles : 2,5 (rupture, arrachement), 3 (glissement, renversement, portance), 1,5
+              (stabilité générale).
+            </p>
+          </fieldset>
+
+          <fieldset>
             <legend>Génération et coefficients</legend>
             <div class="boutons">
               <button type="button" data-generation="1re" aria-pressed="false">1<sup>re</sup> génération (2004)</button>

@@ -268,6 +268,44 @@
           </fieldset>
 
           <fieldset>
+            <legend>Classical method</legend>
+            <label>
+              <input type="checkbox" data-champ="methodeClassique" />
+              <span>Show global factors</span>
+            </label>
+            <div data-si-methode="true" hidden>
+              <label>
+                <span>Required F, reinforcement breakage</span>
+                <input type="text" inputmode="decimal" data-champ="FminRupture" />
+              </label>
+              <label>
+                <span>Required F, pull-out</span>
+                <input type="text" inputmode="decimal" data-champ="FminArrachement" />
+              </label>
+              <label>
+                <span>Required F, sliding</span>
+                <input type="text" inputmode="decimal" data-champ="FminGlissement" />
+              </label>
+              <label>
+                <span>Required F, overturning</span>
+                <input type="text" inputmode="decimal" data-champ="FminRenversement" />
+              </label>
+              <label>
+                <span>Required F, bearing</span>
+                <input type="text" inputmode="decimal" data-champ="FminPortance" />
+              </label>
+              <label>
+                <span>Required F, overall stability</span>
+                <input type="text" inputmode="decimal" data-champ="FminStabilite" />
+              </label>
+            </div>
+            <p class="note">
+              Outside Eurocode. Usual values: 2.5 (breakage, pull-out), 3 (sliding, overturning, bearing), 1.5 (overall
+              stability).
+            </p>
+          </fieldset>
+
+          <fieldset>
             <legend>Generation and factors</legend>
             <div class="boutons">
               <button type="button" data-generation="1re" aria-pressed="false">1<sup>st</sup> generation (2004)</button>

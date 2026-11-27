@@ -406,6 +406,28 @@ export function verdictsHtml(r: Resultat): string {
   const section = (groupe: string, titre: string, contenu: string): string =>
     `<section class="groupe-verdicts" data-groupe="${groupe}"><h2>${titre}</h2>${contenu}</section>`;
 
+  // Methode classique : coefficients globaux, hors Eurocode, facultatifs.
+  const globale =
+    r.global === null
+      ? ''
+      : section(
+          'global',
+          t.global.titre,
+          r.global
+            .map((g) => {
+              const depasse = g.taux > 1;
+              return (
+                `<div class="verdict${depasse ? ' depasse' : ''}" data-verification="global-${g.nom}">` +
+                `<h3>${echapper(t.global.facteurs[g.nom])} <span class="clause">F ≥ Fmin</span></h3>` +
+                `<div class="jauge"><i style="width:${largeur(g.taux)}%"></i></div>` +
+                `<span class="taux">${taux(g.taux)}</span>` +
+                `<p>F = ${aff(g.F, 3)} ${depasse ? '&lt;' : '≥'} Fmin = ${aff(g.Fmin, 3)}</p></div>`
+              );
+            })
+            .join('') +
+            `<p class="note">${echapper(t.global.note)}</p>`,
+        );
+
   return (
     section(
       'stabilite',
@@ -413,7 +435,8 @@ export function verdictsHtml(r: Resultat): string {
       `<p class="note">${texte(r.profil)}</p>${stabilite.join('')}<p class="note">${vue.noteTaux}</p>${alertes}`,
     ) +
     section('interne', vue.groupes.interne, interne.join('')) +
-    section('externe', vue.groupes.externe, externe.join(''))
+    section('externe', vue.groupes.externe, externe.join('')) +
+    globale
   );
 }
 
