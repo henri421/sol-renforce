@@ -32,6 +32,7 @@ import {
   combinaisons2g,
   combinaisonsStabilite1g,
   combinaisonsStabilite2g,
+  kRankine,
   profil1g,
   profil2g,
   portanceDrainee1g,
@@ -608,7 +609,7 @@ function calculerInterne(d: DonneesMur, j: JeuInterne): ResultatInterne {
   const gamma = d.remblaiRenforce.gamma;
   // Angle de calcul phi_d = atan(tan phi_r / gamma_phi) et Ka = tan²(45° − phi_d/2).
   const phiD = Math.atan(Math.tan(phiR * RAD) / j.gPhi);
-  const Ka = Math.tan(Math.PI / 4 - phiD / 2) ** 2;
+  const Ka = kRankine(phiD);
 
   const lits = positionsLits(g).map((lit): ResultatLit => {
     const z = lit.z;
@@ -710,7 +711,7 @@ function combinaisonsExternes(d: DonneesMur): ComboExterne[] {
 function poussees(d: DonneesMur, gammaPhi: number): { PG1: number; PG2: number; PQ: number } {
   const H = d.geometrie.H;
   const phiBd = Math.atan(Math.tan(d.remblaiRetenu.phiDeg * RAD) / gammaPhi);
-  const Kab = Math.tan(Math.PI / 4 - phiBd / 2) ** 2;
+  const Kab = kRankine(phiBd);
   return {
     PG1: 0.5 * Kab * d.remblaiRetenu.gamma * H * H,
     PG2: Kab * d.qG * H,
