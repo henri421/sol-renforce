@@ -32,6 +32,8 @@ export interface Saisie {
   /** Geometrie (m). */
   H: string;
   L: string;
+  /** Longueur des armatures du lit le plus haut ; vide : longueur uniforme. */
+  Lcrete: string;
   D: string;
   premierLit: string;
   Sv: string;
@@ -115,6 +117,7 @@ export function saisieParDefaut(): Saisie {
     facteurInterne: 'materiaux',
     H: '6',
     L: '5',
+    Lcrete: '',
     D: '0,5',
     premierLit: '0,375',
     Sv: '0,75',
@@ -207,6 +210,7 @@ export function lireSaisie(s: Saisie): Lecture {
     const geometrie = {
       H: nb(s.H, c.H),
       L: nb(s.L, c.L),
+      ...(s.Lcrete.trim() === '' ? {} : { Lcrete: nb(s.Lcrete, c.Lcrete) }),
       D: nb(s.D, c.D),
       premierLit: nb(s.premierLit, c.premierLit),
       Sv: nb(s.Sv, c.Sv),
@@ -363,6 +367,7 @@ export function relire(contenu: string): Saisie {
     facteurInterne: choixOu(brut.facteurInterne, ['materiaux', 'resistances'] as const, d.facteurInterne),
     H: texteOu(brut.H, d.H),
     L: texteOu(brut.L, d.L),
+    Lcrete: texteOu(brut.Lcrete, d.Lcrete),
     D: texteOu(brut.D, d.D),
     premierLit: texteOu(brut.premierLit, d.premierLit),
     Sv: texteOu(brut.Sv, d.Sv),

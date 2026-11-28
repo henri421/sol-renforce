@@ -8,7 +8,7 @@
  */
 
 import { echapper, nombreAffiche, notationSvg } from 'aedificium-ui';
-import { longueurActive } from '../../src/mur';
+import { longueurActive, longueurLit } from '../../src/mur';
 import type { Calcul, Resultat } from './form';
 import { ponctuer, textes } from './textes';
 
@@ -128,7 +128,7 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
 
   // Parement, puis un lit par armature.
   corps.push(ligne(X(0), Y(0), X(0), Y(H), 'parement'));
-  for (const lit of r.lits) corps.push(ligne(X(0), Y(lit.h), X(L), Y(lit.h), 'lit'));
+  for (const lit of r.lits) corps.push(ligne(X(0), Y(lit.h), X(longueurLit(d.geometrie, lit.h)), Y(lit.h), 'lit'));
 
   // Ligne des tractions maximales : h = 0, H/2, H et chaque lit, h croissant, sans doublon.
   if (options.tractions) {

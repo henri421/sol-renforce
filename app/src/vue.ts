@@ -22,6 +22,7 @@ export interface EntreesParSection {
 const SY = {
   H: 'H',
   L: 'L',
+  Lcrete: 'L_crête',
   D: 'D',
   premierLit: 'h_1',
   Sv: 'S_v',
@@ -117,6 +118,7 @@ export function entreesParSection(calcul: Calcul): EntreesParSection {
   const geometrie: LigneResultat[] = [
     ligne(SY.H, e.hauteur, m(g.H)),
     ligne(SY.L, e.longueur, m(g.L)),
+    ...(g.Lcrete === undefined ? [] : [ligne(SY.Lcrete, e.longueurCrete, m(g.Lcrete))]),
     ligne(SY.D, e.encastrement, m(g.D)),
     ligne(SY.premierLit, e.premierLit, m(g.premierLit)),
     ligne(SY.Sv, e.espacement, m(g.Sv)),

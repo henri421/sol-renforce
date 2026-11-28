@@ -46,8 +46,13 @@ import {
 export interface Geometrie {
   /** Hauteur du massif, de la base a la crete (m). */
   H: number;
-  /** Longueur des armatures, uniforme (m). */
+  /**
+   * Longueur des armatures (m) : uniforme, ou celle du lit le plus bas si `Lcrete` est saisie.
+   * La stabilite externe prend le massif de largeur L (le plus court si les longueurs croissent).
+   */
   L: number;
+  /** Longueur du lit le plus haut (m) ; variation lineaire de L (lit bas) a Lcrete. Absente : uniforme. */
+  Lcrete?: number;
   /** Encastrement : cote du terrain devant le parement, 0 <= D < H (m). */
   D: number;
   /** Hauteur du premier lit au-dessus de la base (m). */
@@ -158,6 +163,8 @@ export interface ValeurNommee {
 }
 
 export interface ResultatLit extends Lit {
+  /** Longueur des armatures du lit (m). */
+  L: number;
   /** K de calcul (-). */
   K: number;
   /** Contrainte verticale de calcul au lit (kPa). */
@@ -283,6 +290,7 @@ function verifierSaisie(d: DonneesMur): void {
   const g = d.geometrie;
   strictementPositif(g.H, 'La hauteur H', 'm');
   strictementPositif(g.L, 'La longueur L des armatures', 'm');
+  if (g.Lcrete !== undefined) strictementPositif(g.Lcrete, 'La longueur des armatures en crête', 'm');
   strictementPositif(g.Sv, "L'espacement vertical Sv", 'm');
   strictementPositif(g.premierLit, 'La hauteur du premier lit', 'm');
   if (g.premierLit >= g.H) {
@@ -324,6 +332,19 @@ function verifierSaisie(d: DonneesMur): void {
     strictementPositif(c.gRt, 'Le coefficient interne γRt', 'sans unité');
     strictementPositif(c.gRpo, 'Le coefficient interne γRpo', 'sans unité');
   }
+}
+
+/**
+ * Longueur des armatures du lit a la hauteur h : L uniforme, ou interpolation lineaire de L (lit le
+ * plus bas) a Lcrete (lit le plus haut).
+ */
+export function longueurLit(g: Geometrie, h: number): number {
+  if (g.Lcrete === undefined) return g.L;
+  const hs = positionsLits(g).map((l) => l.h);
+  const bas = hs[0];
+  const haut = hs[hs.length - 1];
+  if (!(haut > bas)) return g.L;
+  return g.L + ((g.Lcrete - g.L) * (h - bas)) / (haut - bas);
 }
 
 /**
@@ -599,13 +620,15 @@ function calculerInterne(d: DonneesMur, j: JeuInterne): ResultatInterne {
     }
     const T = K * sigmaV * lit.Sv;
     const La = longueurActive(a, g.H, lit.h, phiR);
-    const Le = Math.max(0, g.L - La);
+    const Llit = longueurLit(g, lit.h);
+    const Le = Math.max(0, Llit - La);
     const { Rt, Rpo } = resistancesLit(d, j, z, Le);
 
     const tauxRupture = T / Rt;
     const tauxArrachement = Rpo > 0 ? T / Rpo : Number.POSITIVE_INFINITY;
     return {
       ...lit,
+      L: Llit,
       K,
       sigmaV,
       T,
@@ -842,7 +865,7 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
   const renforts: Renfort[] = positionsLits(d.geometrie).map((lit) => ({
     y: lit.h,
     x0: 0,
-    x1: L,
+    x1: longueurLit(d.geometrie, lit.h),
     Rt: resistancesLit(d, jr, lit.z, 0).Rt,
     // rpo : arrachement par metre ancre, sans Le (Rpo lineaire en Le).
     rpo: resistancesLit(d, jr, lit.z, 1).Rpo,
@@ -971,7 +994,7 @@ export function verifierMur(d: DonneesMur): ResultatMur {
       alertes.add('La résultante sort de la base du massif (B\' ≤ 0) : portance non calculée, taux infini.');
     }
   }
-  if (d.geometrie.L < 0.7 * d.geometrie.H) {
+  if (Math.min(d.geometrie.L, d.geometrie.Lcrete ?? d.geometrie.L) < 0.7 * d.geometrie.H) {
     alertes.add('L < 0,7·H : en dessous de la longueur minimale usuelle (FHWA)');
   }
 

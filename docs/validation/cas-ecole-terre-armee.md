@@ -15,7 +15,8 @@ globaux de rupture et d'arrachement. Cas figé par `tests/validation-cas-ecole-t
   kpo = tan δ / tan φ = 0,613.
 - La branche « acier » de l'outil suit la gravité cohérente (K/Ka de 1,7 à 1,2, zone active 0,6 h /
   0,3 H, corrosion) : c'est une autre méthode, non comparable à l'énoncé.
-- L'outil n'a que des armatures de longueur uniforme : un calcul par lit, avec la longueur de ce lit.
+- Longueur variable : un seul calcul avec L = 11,9 m (lit bas) et une longueur en crête de 13,5 m
+  (`tests/g7-longueurs-variables.test.ts`) ; le test d'origine, un calcul par lit, reste en place.
 
 ## Résultats
 
@@ -31,5 +32,4 @@ globaux de rupture et d'arrachement. Cas figé par `tests/validation-cas-ecole-t
 | 7,5 | 12,1 | 0,76 | 11,34 | 41,38 | 2,90 | 3,11 |
 | 8,5 | 11,9 | 0,25 | 11,65 | 46,89 | 2,56 | 3,20 |
 
-L'outil et l'énoncé sont identiques à l'arrondi près sur les neuf lits. Restes : longueurs
-variables (une seule saisie au lieu de neuf calculs), feuillards saisis directement en Rankine.
+L'outil et l'énoncé sont identiques à l'arrondi près sur les neuf lits. Reste : feuillards saisis directement en Rankine.

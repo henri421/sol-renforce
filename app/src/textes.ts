@@ -28,6 +28,7 @@ const FR = {
     champs: {
       H: 'hauteur du massif H (m)',
       L: 'longueur des armatures L (m)',
+      Lcrete: 'longueur des armatures en crête (m)',
       D: 'encastrement D (m)',
       premierLit: 'hauteur du premier lit (m)',
       Sv: 'espacement vertical S_v (m)',
@@ -121,6 +122,7 @@ const FR = {
   entrees: {
     hauteur: 'Hauteur du massif',
     longueur: 'Longueur des armatures',
+    longueurCrete: 'Longueur des armatures en crête (variation linéaire depuis le lit bas)',
     encastrement: 'Encastrement, terrain devant le parement',
     premierLit: 'Hauteur du premier lit',
     espacement: 'Espacement vertical des lits',
@@ -241,7 +243,7 @@ const FR = {
       ],
     },
     hypotheses: [
-      'Massif rectangulaire à parement vertical ; armatures horizontales, toutes de longueur L.',
+      'Massif à parement vertical ; armatures horizontales de longueur L, ou variant linéairement de L (lit bas) à la longueur en crête ; stabilité externe sur le massif de largeur L.',
       'Poussée du remblai retenu horizontale (Rankine), appliquée sur la hauteur H du massif.',
       'Contrainte verticale au lit : γ·z + q, sans répartition de Meyerhof.',
       'Surcharges uniformes sur toute la crête ; la variable n’entre pas dans les résistances (arrachement, glissement).',
@@ -286,6 +288,7 @@ const EN: Textes = {
     champs: {
       H: 'height of the block H (m)',
       L: 'reinforcement length L (m)',
+      Lcrete: 'reinforcement length at the crest (m)',
       D: 'embedment D (m)',
       premierLit: 'height of the first layer (m)',
       Sv: 'vertical spacing S_v (m)',
@@ -376,6 +379,7 @@ const EN: Textes = {
   entrees: {
     hauteur: 'Height of the block',
     longueur: 'Reinforcement length',
+    longueurCrete: 'Reinforcement length at the crest (linear from the lowest layer)',
     encastrement: 'Embedment, ground in front of the face',
     premierLit: 'Height of the first layer',
     espacement: 'Vertical spacing of the layers',
@@ -493,7 +497,7 @@ const EN: Textes = {
       ],
     },
     hypotheses: [
-      'Rectangular block with a vertical face; horizontal reinforcements of uniform length L.',
+      'Block with a vertical face; horizontal reinforcements of length L, or varying linearly from L (lowest layer) to the crest length; external stability on a block of width L.',
       'Thrust of the retained fill horizontal (Rankine), applied over the height H of the block.',
       'Vertical stress at a layer: γ·z + q, without Meyerhof distribution.',
       'Uniform surcharges over the whole crest; the variable one is not counted in the resistances (pull-out, sliding).',
