@@ -37,6 +37,7 @@ const FR = {
       H: 'hauteur du massif H (m)',
       L: 'longueur des armatures L (m)',
       Lcrete: 'longueur des armatures en crête (m)',
+      fruit: 'fruit du parement ω (°)',
       D: 'encastrement D (m)',
       premierLit: 'hauteur du premier lit (m)',
       Sv: 'espacement vertical S_v (m)',
@@ -149,6 +150,7 @@ const FR = {
     hauteur: 'Hauteur du massif',
     longueur: 'Longueur des armatures',
     longueurCrete: 'Longueur des armatures en crête (variation linéaire depuis le lit bas)',
+    fruit: 'Fruit du parement (angle sur la verticale)',
     encastrement: 'Encastrement, terrain devant le parement',
     premierLit: 'Hauteur du premier lit',
     espacement: 'Espacement vertical des lits',
@@ -281,6 +283,8 @@ const FR = {
       'Stabilité générale : Bishop simplifié, 200 tranches ; le terrain devant le parement est compté en remblai retenu ; la recherche ne garde que les cercles qui sortent au pied ou devant.',
     ],
     hypotheseLits: 'Tableau des lits saisi : hauteur d’influence d’un lit = demi-distance aux lits voisins (de la base au premier lit, du dernier lit à la crête : la demi-distance au seul voisin) ; stabilité externe sur le massif de largeur égale à la longueur du lit le plus bas.',
+    hypotheseFruit: (omega: string, xt: string, B: string) =>
+      `Parement incliné de ${omega}° sur la verticale, vers le remblai : tête à x = ${xt} m du pied ; chaque lit part du parement à sa cote et sa longueur se compte depuis ce point. Stabilité interne : K_a de Coulomb pour un parement incliné (δ = 0, terre-plein horizontal) à la place de Rankine, la ligne des tractions maximales suit le parement. Stabilité externe : dos vertical au bout du lit le plus bas, largeur du massif en pied B = ${B} m ; poids et bras de levier sur le polygone incliné, poussée du remblai retenu sur le dos vertical de hauteur H.`,
     hypotheseCrete: 'Crête non horizontale : la contrainte verticale d’un lit est γ·(z + y_max) + q, y_max étant le maximum de la cote de la crête sur la longueur du lit (règle sûre, la plus forte hauteur de remblai au-dessus du lit) ; la poussée du remblai retenu sur le dos du massif est celle du coin critique (coins d’essai, méthode de Culmann, sol-ec7), surface = crête au-delà du dos, δ = 0, et remplace la poussée de Rankine ; son point d’application vient de la répartition des coins ; le remblai au-dessus du massif entre dans le poids et le moment stabilisant, et la crête est transmise à Bishop. La résistance à l’arrachement et le rapport K/Ka restent calculés sans le remblai de la crête (choix prudent).',
     tractions: {
       acier: 'Feuillards d’acier : gravité cohérente (F.3.2), ligne des tractions maximales bilinéaire (0,3·H), profil K/Ka saisi.',
@@ -329,6 +333,7 @@ const EN: Textes = {
       H: 'height of the block H (m)',
       L: 'reinforcement length L (m)',
       Lcrete: 'reinforcement length at the crest (m)',
+      fruit: 'facing batter ω (°)',
       D: 'embedment D (m)',
       premierLit: 'height of the first layer (m)',
       Sv: 'vertical spacing S_v (m)',
@@ -438,6 +443,7 @@ const EN: Textes = {
     hauteur: 'Height of the block',
     longueur: 'Reinforcement length',
     longueurCrete: 'Reinforcement length at the crest (linear from the lowest layer)',
+    fruit: 'Facing batter (angle from the vertical)',
     encastrement: 'Embedment, ground in front of the face',
     premierLit: 'Height of the first layer',
     espacement: 'Vertical spacing of the layers',
@@ -567,6 +573,8 @@ const EN: Textes = {
       'Overall stability: simplified Bishop, 200 slices; the ground in front of the face is counted as retained fill; the search keeps only circles exiting at or in front of the toe.',
     ],
     hypotheseLits: 'Table of layers entered: influence height of a layer = half the distance to its neighbours (from the base to the first layer and from the last layer to the crest, half the distance to the single neighbour); external stability on a block of width equal to the length of the lowest layer.',
+    hypotheseFruit: (omega: string, xt: string, B: string) =>
+      `Facing inclined by ${omega}° from the vertical, towards the fill: top at x = ${xt} m from the toe; each layer starts at the facing at its level and its length is counted from that point. Internal stability: Coulomb K_a for an inclined facing (δ = 0, horizontal ground) instead of Rankine, the line of maximum tension follows the facing. External stability: vertical back at the end of the lowest layer, width of the block at the base B = ${B} m; weight and lever arms on the inclined polygon, thrust of the retained fill on the vertical back of height H.`,
     hypotheseCrete: 'Non-horizontal crest: the vertical stress at a layer is γ·(z + y_max) + q, y_max being the maximum crest height over the length of the layer (safe rule, the greatest fill height above the layer); the thrust of the retained fill on the back of the block is that of the critical wedge (trial wedges, Culmann method, sol-ec7), surface = crest beyond the back, δ = 0, and replaces the Rankine thrust; its point of application comes from the wedge distribution; the fill above the block enters the weight and the stabilising moment, and the crest is passed to Bishop. The pull-out resistance and the K/Ka ratio are still computed without the crest fill (conservative choice).',
     tractions: {
       acier: 'Steel strips: coherent gravity (F.3.2), bilinear line of maximum tension (0.3·H), K/Ka profile as entered.',
@@ -871,6 +879,22 @@ const REGLES: [RegExp, (_m: string, ...g: string[]) => string][] = [
     /^Les abscisses de la crête doivent être strictement croissantes \(point (\d+) : x = (.+) m\)\.$/,
     (_m: string, n: string, x: string) =>
       `Crest abscissae must be strictly increasing (point ${n}: x = ${nombreEn(x)} m).`,
+  ],
+
+  // Fruit du parement.
+  [
+    /^Le fruit du parement doit être compris entre 0° et (.+)° sur la verticale ; valeur saisie : (.+)\.$/,
+    (_m: string, max: string, v: string) => `The facing batter must lie between 0° and ${max}° from the vertical; value entered: ${nombreEn(v)}.`,
+  ],
+  [
+    /^Le fruit du parement \((.+)°\) est trop grand : au-delà de (.+)°, l'ouvrage est une pente renforcée \(à venir\)\.$/,
+    (_m: string, v: string, max: string) =>
+      `The facing batter (${nombreEn(v)}°) is too large: beyond ${max}°, the structure is a reinforced slope (to come).`,
+  ],
+  [
+    /^Le dos du massif \(x = (.+) m\) doit se trouver en arrière de la tête du parement \(x = (.+) m\) : allonger les lits ou réduire le fruit\.$/,
+    (_m: string, B: string, xt: string) =>
+      `The back of the block (x = ${nombreEn(B)} m) must lie behind the top of the facing (x = ${nombreEn(xt)} m): lengthen the layers or reduce the batter.`,
   ],
 
   // Alertes parametrees.

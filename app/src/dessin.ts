@@ -8,7 +8,7 @@
  */
 
 import { echapper, nombreAffiche, notationSvg } from 'aedificium-ui';
-import { creteNonPlate, hauteurCrete, largeurMassif, longueurActive, longueurLit } from '../../src/mur';
+import { abscisseParement, creteNonPlate, hauteurCrete, largeurMassif, longueurActive, longueurLit } from '../../src/mur';
 import type { Calcul, Resultat } from './form';
 import { ponctuer, textes } from './textes';
 
@@ -89,18 +89,22 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
 
   // Le terrain et la fondation dessines contiennent l'arc entier.
   const xg = Math.min(-debord, xa - 0.15 * debord);
-  const Lmax = Math.max(L, ...r.lits.map((lit) => longueurLit(d.geometrie, lit.h)));
-  // Crete en polyligne (talus, bermes) : dessinee jusqu'a son dernier point au moins.
   const g = d.geometrie;
+  // Parement incline : x du parement a la cote y ; la tete est en xt. Sans fruit, tout est a 0.
+  const xf = (y: number): number => abscisseParement(g, y);
+  const xt = xf(H);
+  const Lmax = Math.max(L, ...r.lits.map((lit) => xf(lit.h) + longueurLit(d.geometrie, lit.h)));
+  // Crete en polyligne (talus, bermes) : dessinee jusqu'a son dernier point au moins ; ses abscisses
+  // se comptent depuis la tete du parement.
   const cr = creteNonPlate(g) ? (g.crete ?? []) : [];
-  const creteX = cr.length > 0 ? cr[cr.length - 1].x : 0;
-  const yCrete = (x: number): number => H + hauteurCrete(g, x);
+  const creteX = cr.length > 0 ? xt + cr[cr.length - 1].x : 0;
+  const yCrete = (x: number): number => H + hauteurCrete(g, x - xt);
   const xd = Math.max(Lmax + debord, xb + 0.15 * debord, creteX + 0.15 * debord);
   // Epaisseur dessinee du sol de fondation, sous la base du massif (m), jusque sous le cercle.
   const profF = Math.max(0.5, 0.2 * H, cercle.R - cercle.yc + 0.1 * H);
 
   // Cadre : tout ce qui est dessine, centre du cercle compris. Il ne depend pas des options.
-  const xs = [xg, 0, L, Lmax, xd, xa, xb, cercle.xc];
+  const xs = [xg, 0, xt, L, Lmax, xd, xa, xb, cercle.xc];
   const ys = [0, D, H, -profF, ya, yb, cercle.yc, yCrete(xd), ...cr.map((p) => H + p.y)];
   const xmin = Math.min(...xs);
   const xmax = Math.max(...xs);
@@ -125,27 +129,27 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
   );
   // Points de la crete entre deux abscisses (ouvertes), cote absolue.
   const creteEntre = (x0: number, x1: number): [number, number][] =>
-    cr.filter((p) => p.x > x0 + 1e-9 && p.x < x1 - 1e-9).map((p): [number, number] => [p.x, H + p.y]);
+    cr.filter((p) => xt + p.x > x0 + 1e-9 && xt + p.x < x1 - 1e-9).map((p): [number, number] => [xt + p.x, H + p.y]);
   const chemin = (pts: [number, number][]): string => pts.map(([x, y]) => pt(x, y)).join(' ');
   corps.push(
     `<polygon class="remblai-retenu" points="${chemin([[L, 0], [xd, 0], [xd, yCrete(xd)], ...creteEntre(L, xd).reverse(), [L, yCrete(L)]])}"/>`
   );
-  corps.push(`<polygon class="massif" points="${pt(0, 0)} ${pt(L, 0)} ${pt(L, H)} ${pt(0, H)}"/>`);
+  corps.push(`<polygon class="massif" points="${pt(0, 0)} ${pt(L, 0)} ${pt(L, H)} ${pt(xt, H)}"/>`);
   if (creteNonPlate(g)) {
     // Remblai au-dessus de la tete du massif, jusqu'a la crete (poids compte dans W).
     corps.push(
-      `<polygon class="massif" points="${chemin([[0, H], [L, H], [L, yCrete(L)], ...creteEntre(0, L).reverse()])}"/>`
+      `<polygon class="massif" points="${chemin([[xt, H], [L, H], [L, yCrete(L)], ...creteEntre(xt, L).reverse()])}"/>`
     );
   }
 
   // Terrain : (x_g ; D), (0 ; D), (0 ; H), (x_d ; H), avec x_g < 0 et x_d > L.
   corps.push(
-    `<polyline class="ligne-terrain" points="${chemin([[xg, D], [0, D], [0, H], ...cr.filter((p) => p.x > 0).map((p): [number, number] => [p.x, H + p.y]), [xd, yCrete(xd)]])}"/>`
+    `<polyline class="ligne-terrain" points="${chemin([[xg, D], [xf(D), D], [xt, H], ...cr.filter((p) => p.x > 0).map((p): [number, number] => [xt + p.x, H + p.y]), [xd, yCrete(xd)]])}"/>`
   );
 
   // Parement, puis un lit par armature.
-  corps.push(ligne(X(0), Y(0), X(0), Y(H), 'parement'));
-  for (const lit of r.lits) corps.push(ligne(X(0), Y(lit.h), X(longueurLit(d.geometrie, lit.h)), Y(lit.h), 'lit'));
+  corps.push(ligne(X(0), Y(0), X(xt), Y(H), 'parement'));
+  for (const lit of r.lits) corps.push(ligne(X(xf(lit.h)), Y(lit.h), X(xf(lit.h) + longueurLit(d.geometrie, lit.h)), Y(lit.h), 'lit'));
 
   // Ligne des tractions maximales : h = 0, H/2, H et chaque lit, h croissant, sans doublon.
   if (options.tractions) {
@@ -158,7 +162,7 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
       .map((h) => {
         // `longueurActive` exige h > 0 ; au pied, la longueur active est nulle.
         const longueur = h > 0 ? longueurActive(d.armature, H, h, d.remblaiRenforce.phiDeg) : 0;
-        return pt(longueur, h);
+        return pt(xf(h) + longueur, h);
       })
       .join(' ');
     corps.push(`<polyline class="tractions" points="${points}"/>`);
@@ -191,7 +195,7 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
   }
 
   // Libelles des sols et du massif.
-  corps.push(texte(X(L / 2), Y(0.9 * H), 'texte-coupe', T.dessin.massif, 'middle'));
+  corps.push(texte(X((xf(0.9 * H) + L) / 2), Y(0.9 * H), 'texte-coupe', T.dessin.massif, 'middle'));
   corps.push(texte(X((L + xd) / 2), Y(0.9 * H), 'texte-coupe', T.dessin.remblaiRetenu, 'middle'));
   corps.push(texte(X((L + xd) / 2), Y(-0.5 * profF), 'texte-coupe', T.dessin.fondation, 'middle'));
 

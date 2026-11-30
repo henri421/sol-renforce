@@ -32,6 +32,7 @@ import {
   combinaisons2g,
   combinaisonsStabilite1g,
   combinaisonsStabilite2g,
+  kCoulomb,
   kRankine,
   profil1g,
   profil2g,
@@ -92,6 +93,13 @@ export interface Geometrie {
    * y = 0 : crete horizontale (calcul de Rankine d'origine).
    */
   crete?: PointCrete[];
+  /**
+   * Fruit du parement : angle omega sur la verticale (degres, 0 a 20). Le parement penche vers le
+   * remblai : son pied est en x = 0, sa tete en x = H tan omega ; chaque lit part du parement a sa
+   * cote (x = h tan omega) et sa longueur est comptee depuis ce point. Le dos du massif est vertical,
+   * au bout du lit le plus bas. Absent ou 0 : parement vertical (calcul d'origine).
+   */
+  fruit?: number;
 }
 
 export interface Remblai {
@@ -246,9 +254,22 @@ export interface ResultatStabilite {
   resultat: Extract<ResultatCercle, { valide: true }>;
 }
 
+/** Grandeurs du parement incline (valeurs representatives, coefficients a 1), pour la note et le classeur. */
+export interface ResultatFruit {
+  /** Fruit omega (degres) et abscisse de la tete du parement H tan omega (m). */
+  omegaDeg: number;
+  xTete: number;
+  /** Largeur du massif a la base B (dos vertical au bout du lit le plus bas) et largeur en tete (m). */
+  B: number;
+  Lc: number;
+  /** Poids du massif sans le remblai au-dessus (kN/m) et abscisse de son centre de gravite depuis le pied (m). */
+  Wb: number;
+  xb: number;
+}
+
 /** Grandeurs de la crete non horizontale (valeurs representatives, coefficients a 1), pour la note et le classeur. */
 export interface ResultatCrete {
-  /** Largeur du massif, hauteur du dos fictif H + y(L) (m). */
+  /** Largeur du massif en tete, de la tete du parement au dos (egale a la largeur sans fruit) ; hauteur du dos fictif H + y(L) (m). */
   L: number;
   Hdos: number;
   /** Poussees (kN/m) et bras de levier au-dessus du pied (m) : poids du retenu, surcharges G et Q. */
@@ -266,6 +287,8 @@ export interface ResultatMur {
   profil: string;
   /** Presente seulement si la crete n'est pas horizontale. */
   crete?: ResultatCrete;
+  /** Present seulement si le parement est incline (fruit > 0). */
+  fruit?: ResultatFruit;
   lits: Lit[];
   /** Acier seulement : perte d'epaisseur par face (mm) et section par feuillard (mm2). */
   section: { deltaE: number; A0: number; Ar: number; rapport: number } | null;
@@ -340,6 +363,7 @@ function verifierSaisie(d: DonneesMur): void {
   const g = d.geometrie;
   strictementPositif(g.H, 'La hauteur H', 'm');
   verifierCrete(g);
+  verifierFruit(g);
   if (g.lits !== undefined) {
     litsTries(g);
   } else {
@@ -350,6 +374,11 @@ function verifierSaisie(d: DonneesMur): void {
     if (g.premierLit >= g.H) {
       throw new Error(`La hauteur du premier lit (${g.premierLit} m) doit être inférieure à H (${g.H} m).`);
     }
+  }
+  if (fruitActif(g) && !(largeurCrete(g) > 0)) {
+    throw new Error(
+      `Le dos du massif (x = ${fr(largeurMassif(g))} m) doit se trouver en arrière de la tête du parement (x = ${fr(g.H * tanFruit(g))} m) : allonger les lits ou réduire le fruit.`,
+    );
   }
   if (!(Number.isFinite(g.D) && g.D >= 0 && g.D < g.H)) {
     throw new Error(`L'encastrement D doit être positif ou nul et inférieur à H (${g.H} m) : valeur saisie ${g.D} m.`);
@@ -410,6 +439,35 @@ function verifierCrete(g: Geometrie): void {
       throw new Error(`Les abscisses de la crête doivent être strictement croissantes (point ${k + 1} : x = ${fr(c[k].x)} m).`);
     }
   }
+}
+
+/** Fruit maximal du parement (degres) : au-dela, l'ouvrage est une pente renforcee. */
+const FRUIT_MAX = 20;
+
+/** Refus d'un fruit mal saisi (de 0 a 20 degres). */
+function verifierFruit(g: Geometrie): void {
+  if (g.fruit === undefined) return;
+  if (!Number.isFinite(g.fruit) || g.fruit < 0) {
+    throw new Error(`Le fruit du parement doit être compris entre 0° et ${FRUIT_MAX}° sur la verticale ; valeur saisie : ${g.fruit}.`);
+  }
+  if (g.fruit > FRUIT_MAX) {
+    throw new Error(`Le fruit du parement (${fr(g.fruit, 1)}°) est trop grand : au-delà de ${FRUIT_MAX}°, l'ouvrage est une pente renforcée (à venir).`);
+  }
+}
+
+/** Vrai si le parement est incline (fruit saisi et non nul) ; sinon, chemin d'origine. */
+export function fruitActif(g: Geometrie): boolean {
+  return g.fruit !== undefined && g.fruit > 0;
+}
+
+/** tan omega du fruit, 0 sans fruit. */
+export function tanFruit(g: Geometrie): number {
+  return fruitActif(g) ? Math.tan((g.fruit ?? 0) * RAD) : 0;
+}
+
+/** Abscisse du parement a la cote h (m depuis le pied) : h tan omega, 0 sans fruit. */
+export function abscisseParement(g: Geometrie, h: number): number {
+  return h * tanFruit(g);
 }
 
 /**
@@ -531,7 +589,16 @@ export function litsDepuisGenerateur(g: Geometrie): LitSaisi[] {
  * des lits est saisi.
  */
 export function largeurMassif(g: Geometrie): number {
-  return g.lits === undefined ? g.L : litsTries(g)[0].L;
+  const L = g.lits === undefined ? g.L : litsTries(g)[0].L;
+  if (!fruitActif(g)) return L;
+  // Parement incline : le lit le plus bas part du parement a h tan omega ; le dos vertical est a son bout.
+  const h0 = g.lits === undefined ? hauteursGenerateur(g)[0] : litsTries(g)[0].h;
+  return abscisseParement(g, h0) + L;
+}
+
+/** Largeur du massif en tete : de la tete du parement au dos vertical (egale a la largeur sans fruit). */
+export function largeurCrete(g: Geometrie): number {
+  return largeurMassif(g) - g.H * tanFruit(g);
 }
 
 /**
@@ -807,16 +874,19 @@ function calculerInterne(d: DonneesMur, j: JeuInterne): ResultatInterne {
   const a = d.armature;
   const phiR = d.remblaiRenforce.phiDeg;
   const gamma = d.remblaiRenforce.gamma;
-  // Angle de calcul phi_d = atan(tan phi_r / gamma_phi) et Ka = tan²(45° − phi_d/2).
+  // Angle de calcul phi_d = atan(tan phi_r / gamma_phi) et Ka = tan²(45° − phi_d/2) ; parement
+  // incline : Ka de Coulomb (dos incline vers le remblai, delta = 0, terre-plein horizontal).
   const phiD = Math.atan(Math.tan(phiR * RAD) / j.gPhi);
-  const Ka = kRankine(phiD);
+  const Ka = fruitActif(g) ? kCoulomb({ phi: phiD, delta: 0, beta: 0, lambda: (g.fruit ?? 0) * RAD }) : kRankine(phiD);
+  const tanW = tanFruit(g);
 
   const lits = positionsLits(g).map((lit): ResultatLit => {
     const z = lit.z;
     // Crete non horizontale : hauteur de remblai prise au maximum de la crete sur la longueur du lit
     // (regle sure, plus forte contrainte verticale que sous le seul remblai du massif).
     const Llit0 = longueurLit(g, lit.h);
-    const zCrete = z + maxCrete(g, Llit0);
+    // Le lit part du parement a z tan(omega) en arriere de la tete : la crete se compte depuis la tete.
+    const zCrete = z + maxCrete(g, Llit0 - z * tanW);
     const sigmaV = j.gGdst * (gamma * zCrete + d.qG) + j.gQdst * d.qQ;
     let K = Ka;
     if (a.type === 'acier') {
@@ -929,7 +999,8 @@ const memoPoussees = new Map<string, Poussees>();
  */
 function pousseesCoins(d: DonneesMur, gammaPhi: number): Poussees {
   const g = d.geometrie;
-  const L = largeurMassif(g);
+  // Dos vertical a la largeur en tete (de la tete du parement) : la crete se compte depuis la tete.
+  const L = largeurCrete(g);
   const clef = JSON.stringify([g.H, L, g.crete, d.remblaiRetenu, gammaPhi, d.qG, d.qQ]);
   const connu = memoPoussees.get(clef);
   if (connu !== undefined) return connu;
@@ -995,12 +1066,28 @@ export function poussees(d: DonneesMur, gammaPhi: number): Poussees {
  * le remblai au-dessus du massif (aire sous la crete entre 0 et L, au poids γr) : `Wc`, applique a
  * l'abscisse `xc` depuis le parement. `Wb` est le poids sans ce remblai, applique en L/2.
  */
-function poidsMassif(d: DonneesMur): { W0: number; Wb: number; Wc: number; xc: number } {
-  const L = largeurMassif(d.geometrie);
-  const Wb = d.remblaiRenforce.gamma * d.geometrie.H * L + d.qG * L;
-  const { aire, xg } = aireCrete(d.geometrie, L);
-  const Wc = d.remblaiRenforce.gamma * aire;
-  return { W0: Wb + Wc, Wb, Wc, xc: xg };
+function poidsMassif(d: DonneesMur): { W0: number; Wb: number; Wc: number; xc: number; xb: number; Lc: number; xq: number } {
+  const g = d.geometrie;
+  const L = largeurMassif(g);
+  const gamma = d.remblaiRenforce.gamma;
+  if (!fruitActif(g)) {
+    const Wb = gamma * g.H * L + d.qG * L;
+    const { aire, xg } = aireCrete(g, L);
+    const Wc = gamma * aire;
+    return { W0: Wb + Wc, Wb, Wc, xc: xg, xb: L / 2, Lc: L, xq: L / 2 };
+  }
+  // Parement incline : le massif est le polygone (0 ; 0), (B ; 0), (B ; H), (H tan omega ; H). Largeur
+  // en tete Lc, surcharges sur [H tan omega ; B], remblai de la crete compte depuis la tete.
+  const t = tanFruit(g);
+  const xt = g.H * t;
+  const Lc = largeurCrete(g);
+  const aireSol = g.H * L - (g.H * g.H * t) / 2;
+  const momentSol = (g.H * L * L) / 2 - (g.H ** 3 * t * t) / 6;
+  const Wb = gamma * aireSol + d.qG * Lc;
+  const xb = (gamma * momentSol + d.qG * Lc * (xt + Lc / 2)) / Wb;
+  const { aire, xg } = aireCrete(g, Lc);
+  const Wc = gamma * aire;
+  return { W0: Wb + Wc, Wb, Wc, xc: xt + xg, xb, Lc, xq: xt + Lc / 2 };
 }
 
 /**
@@ -1029,7 +1116,7 @@ function calculerExterne(d: DonneesMur, c: ComboExterne): ResultatExterne {
   const L = largeurMassif(d.geometrie);
   const f = d.fondation;
   const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, c.gPhi);
-  const { W0, Wc, xc } = poidsMassif(d);
+  const { W0, Wb, Wc, xc, xb, Lc, xq } = poidsMassif(d);
   const tanPhiR = Math.tan(d.remblaiRenforce.phiDeg * RAD);
 
   // Glissement a la base.
@@ -1044,10 +1131,14 @@ function calculerExterne(d: DonneesMur, c: ComboExterne): ResultatExterne {
   const tauxG = Hd / Rd;
 
   // Portance : excentricite de la resultante, largeur efficace B' = L − 2e.
-  const Vp = c.gGdst * W0 + c.gQdst * d.qQ * L;
+  const Vp = c.gGdst * W0 + c.gQdst * d.qQ * Lc;
   const Md = c.gGdst * (PG1 * brasG1 + PG2 * brasG2) + c.gQdst * PQ * brasQ;
   // Le remblai au-dessus du massif (xc ≠ L/2) decentre la charge verticale ; excentricite en valeur absolue.
-  const e = Math.abs((Md - c.gGdst * Wc * (xc - L / 2)) / Vp);
+  // Parement incline : le poids du massif (xb) et la surcharge variable (xq) sont aussi decentres ;
+  // sans fruit, xb = xq = L/2 et ces deux termes sont nuls.
+  const e = Math.abs(
+    (Md - c.gGdst * Wc * (xc - L / 2) - c.gGdst * Wb * (xb - L / 2) - c.gQdst * d.qQ * Lc * (xq - L / 2)) / Vp,
+  );
   const Bp = L - 2 * e;
   const detailP: Record<string, number> = { e, Bp, Vd: Vp, Hd };
   let tauxP: number;
@@ -1079,11 +1170,10 @@ function basculement(
   gGstb: number,
   gammaPhi: number,
 ): { nom: string; Mdst: number; Mstb: number; taux: number; conforme: boolean } {
-  const L = largeurMassif(d.geometrie);
   const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, gammaPhi);
   const Mdst = gGdst * (PG1 * brasG1 + PG2 * brasG2) + gQdst * PQ * brasQ;
-  const { Wb, Wc, xc } = poidsMassif(d);
-  const Mstb = gGstb * (Wb * (L / 2) + Wc * xc);
+  const { Wb, Wc, xc, xb } = poidsMassif(d);
+  const Mstb = gGstb * (Wb * xb + Wc * xc);
   const taux = Mdst / Mstb;
   return { nom, Mdst, Mstb, taux, conforme: taux <= 1 };
 }
@@ -1092,8 +1182,8 @@ function basculement(
 function excentricite2g(d: DonneesMur): NonNullable<ResultatMur['excentricite']> {
   const L = largeurMassif(d.geometrie);
   const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, 1);
-  const { W0, Wc, xc } = poidsMassif(d);
-  const eGs = (PG1 * brasG1 + PG2 * brasG2 - Wc * (xc - L / 2)) / W0;
+  const { W0, Wb, Wc, xc, xb } = poidsMassif(d);
+  const eGs = (PG1 * brasG1 + PG2 * brasG2 - Wc * (xc - L / 2) - Wb * (xb - L / 2)) / W0;
   const eG = Math.abs(eGs);
   const tauxG = eG / (L / 6);
   const eGQ = Math.abs(eGs + (PQ * brasQ) / W0);
@@ -1145,12 +1235,14 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
       ? { nom: 'fondation', base: -3 * H, gamma: f.gamma, gammaSat: f.gamma, drainage: 'draine', phi: (f.phiDeg ?? 0) * RAD, c: f.c ?? 0 }
       : { nom: 'fondation', base: -3 * H, gamma: f.gamma, gammaSat: f.gamma, drainage: 'non_draine', cu: f.cu };
   const crete = d.geometrie.crete ?? [{ x: 0, y: 0 }];
-  const xFin = Math.max(L + 3 * H, crete[crete.length - 1].x + 0.01 + H);
+  const xt = H * tanFruit(d.geometrie);
+  const xFin = Math.max(L + 3 * H, xt + crete[crete.length - 1].x + 0.01 + H);
   const jr = jeuResistancesStabilite(d, cb);
   const renforts: Renfort[] = positionsLits(d.geometrie).map((lit) => ({
     y: lit.h,
-    x0: 0,
-    x1: longueurLit(d.geometrie, lit.h),
+    // Parement incline : le lit part du parement a sa cote, x = h tan(omega).
+    x0: abscisseParement(d.geometrie, lit.h),
+    x1: abscisseParement(d.geometrie, lit.h) + longueurLit(d.geometrie, lit.h),
     Rt: resistancesLit(d, jr, lit.z, 0).Rt,
     // rpo : arrachement par metre ancre, sans Le (Rpo lineaire en Le).
     rpo: resistancesLit(d, jr, lit.z, 1).Rpo,
@@ -1159,9 +1251,9 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
     // Le parement est incline de 1 cm sur H : les x doivent croitre strictement.
     profil: [
       { x: -2 * H, y: D },
-      { x: 0, y: D },
-      // Crete : ses points, decales du fruit de 1 cm (le premier est la tete du parement).
-      ...crete.map((p) => ({ x: 0.01 + p.x, y: H + p.y })),
+      { x: abscisseParement(d.geometrie, D), y: D },
+      // Crete : ses points, depuis la tete du parement (x = H tan omega) decales de 1 cm (le premier est la tete).
+      ...crete.map((p) => ({ x: xt + 0.01 + p.x, y: H + p.y })),
       { x: xFin, y: H + crete[crete.length - 1].y },
     ],
     couches: [
@@ -1180,8 +1272,8 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
     piezo: null,
     gammaW: 9.81,
     bandes: [
-      { x0: 0, x1: xFin, q: d.qG, nature: 'G' },
-      { x0: 0, x1: xFin, q: d.qQ, nature: 'Q' },
+      { x0: xt, x1: xFin, q: d.qG, nature: 'G' },
+      { x0: xt, x1: xFin, q: d.qQ, nature: 'Q' },
     ],
     combinaison: cb,
     nbTranches: 200,
@@ -1207,7 +1299,7 @@ function stabiliteGenerale(d: DonneesMur, cb: CombinaisonStabilite): ResultatSta
   }
   // Sortie au pied ou devant : le parement retient le massif (au plus 1e-4 m de fruit, soit
   // environ H/100 au-dessus du pied).
-  const trouve = rechercherCercleCritique(donnees, { xGaucheMax: 1e-4 });
+  const trouve = rechercherCercleCritique(donnees, { xGaucheMax: abscisseParement(d.geometrie, d.geometrie.D) + 1e-4 });
   if (trouve === null) {
     throw new Error(`Aucun cercle valide pour la combinaison ${cb.nom} : la recherche du cercle critique n'aboutit pas.`);
   }
@@ -1316,7 +1408,7 @@ export function verifierMur(d: DonneesMur): ResultatMur {
 
   let crete: ResultatCrete | undefined;
   if (creteNonPlate(d.geometrie)) {
-    const L = largeurMassif(d.geometrie);
+    const L = largeurCrete(d.geometrie);
     const pm = poidsMassif(d);
     crete = {
       L,
@@ -1329,9 +1421,23 @@ export function verifierMur(d: DonneesMur): ResultatMur {
     };
   }
 
+  let fruit: ResultatFruit | undefined;
+  if (fruitActif(d.geometrie)) {
+    const pm = poidsMassif(d);
+    fruit = {
+      omegaDeg: d.geometrie.fruit ?? 0,
+      xTete: d.geometrie.H * tanFruit(d.geometrie),
+      B: largeurMassif(d.geometrie),
+      Lc: pm.Lc,
+      Wb: pm.Wb,
+      xb: pm.xb,
+    };
+  }
+
   return {
     profil: nomProfil(d),
     ...(crete === undefined ? {} : { crete }),
+    ...(fruit === undefined ? {} : { fruit }),
     lits,
     section,
     interne,

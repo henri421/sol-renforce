@@ -46,6 +46,8 @@ export interface Saisie {
   L: string;
   /** Longueur des armatures du lit le plus haut ; vide : longueur uniforme. */
   Lcrete: string;
+  /** Fruit du parement, angle sur la verticale en degres (0 a 20) ; vide : parement vertical. */
+  fruit: string;
   D: string;
   premierLit: string;
   Sv: string;
@@ -140,6 +142,7 @@ export function saisieParDefaut(): Saisie {
     H: '6',
     L: '5',
     Lcrete: '',
+    fruit: '',
     D: '0,5',
     premierLit: '0,375',
     Sv: '0,75',
@@ -233,6 +236,7 @@ export function lireSaisie(s: Saisie): Lecture {
       H: nb(s.H, c.H),
       L: nb(s.L, c.L),
       ...(s.Lcrete.trim() === '' ? {} : { Lcrete: nb(s.Lcrete, c.Lcrete) }),
+      ...(s.fruit.trim() === '' ? {} : { fruit: nb(s.fruit, c.fruit) }),
       D: nb(s.D, c.D),
       premierLit: nb(s.premierLit, c.premierLit),
       Sv: nb(s.Sv, c.Sv),
@@ -490,6 +494,7 @@ export function relire(contenu: string): Saisie {
     H: texteOu(brut.H, d.H),
     L: texteOu(brut.L, d.L),
     Lcrete: texteOu(brut.Lcrete, d.Lcrete),
+    fruit: texteOu(brut.fruit, d.fruit),
     D: texteOu(brut.D, d.D),
     premierLit: texteOu(brut.premierLit, d.premierLit),
     Sv: texteOu(brut.Sv, d.Sv),

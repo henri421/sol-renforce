@@ -4,7 +4,7 @@
  */
 
 import { type BlocResultat, echapper, type LigneResultat, nombreAffiche, notationHtml, tauxAffiche } from 'aedificium-ui';
-import { creteNonPlate } from '../../src/mur';
+import { creteNonPlate, fruitActif } from '../../src/mur';
 import type { Calcul, Resultat } from './form';
 import { phrase, ponctuer, textes } from './textes';
 
@@ -28,6 +28,7 @@ const SY = {
   premierLit: 'h_1',
   Sv: 'S_v',
   cercle: 'cercle',
+  fruit: 'ω',
   gammaR: 'γ_R',
   phiR: 'φ′_R',
   gammaB: 'γ_B',
@@ -133,6 +134,7 @@ export function entreesParSection(calcul: Calcul): EntreesParSection {
           ligne(SY.D, e.encastrement, m(g.D)),
           ...tries.map((l, k) => ligne(`L_${k + 1}`, e.lit(k + 1), e.litValeur(aff(l.h, 3), aff(l.L, 3)))),
         ];
+  if (fruitActif(g)) geometrie.push(ligne(SY.fruit, e.fruit, `${aff(g.fruit ?? 0, 1)} °`));
   if (creteNonPlate(g)) {
     (g.crete ?? []).forEach((p, k) => geometrie.push(ligne(`P_${k + 1}`, e.cretePoint(k + 1), e.cretePointValeur(aff(p.x, 3), aff(p.y, 3)))));
   }

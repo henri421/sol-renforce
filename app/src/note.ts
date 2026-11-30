@@ -132,7 +132,7 @@ export function noteDuCalcul(
       materiaux: [bloc(titre, entrees.materiaux), ...corrosion],
       hypotheses: [
         bloc(titre, entrees.hypotheses),
-        { type: 'liste', items: [phrase(r.profil), n.tractions[calcul.donnees.armature.type], ...n.hypotheses, ...(calcul.donnees.geometrie.lits === undefined ? [] : [n.hypotheseLits]), ...(r.crete === undefined ? [] : [n.hypotheseCrete])] },
+        { type: 'liste', items: [phrase(r.profil), n.tractions[calcul.donnees.armature.type], ...n.hypotheses, ...(calcul.donnees.geometrie.lits === undefined ? [] : [n.hypotheseLits]), ...(r.crete === undefined ? [] : [n.hypotheseCrete]), ...(r.fruit === undefined ? [] : [n.hypotheseFruit(nombreAffiche(r.fruit.omegaDeg, 1), nombreAffiche(r.fruit.xTete, 3), nombreAffiche(r.fruit.B, 3))])] },
       ],
       charges: [bloc(titre, entrees.charges)],
       combinaisons: [{ type: 'liste', items: [...n.combinaisons[r.generation]] }, ...blocsCoefficients(r)],

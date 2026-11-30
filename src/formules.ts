@@ -135,6 +135,15 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
             donnee(`Lit ${k + 1}, longueur`, `L_${k + 1}`, `Llit_${k + 1}`, l.L, 'm', 3),
           ]),
         ];
+  // Parement incline : fruit et largeur en pied (dos vertical), valeurs du noyau ; les formules du massif s'y reportent.
+  if (r.fruit !== undefined) {
+    geometrie.push(
+      donnee('Fruit du parement, angle sur la verticale', 'ω', 'omega_f', r.fruit.omegaDeg, '°'),
+      donnee('Largeur du massif en pied, dos vertical', 'B', 'B_base', r.fruit.B, 'm', 3),
+    );
+  }
+  const nomL = r.fruit === undefined ? 'L' : 'B_base';
+  const largeurBase = r.fruit?.B ?? largeur;
   (g.crete ?? []).forEach((p, k) => {
     if (r.crete === undefined) return;
     geometrie.push(
@@ -283,7 +292,8 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
     const gRpo = i.coefficients.find((c) => c.nom === 'γR,po')?.valeur ?? 1;
     const lignes: LigneCalculXlsx[] = [
       ligne('Angle de frottement de calcul', 'φ_d', `phid${sfx}`, i.phi_d, '°', undefined, 2),
-      ligne('Coefficient de poussée', 'K_a', `Ka${sfx}`, i.Ka, '-', `POWER(TAN(RADIANS(45-phid${sfx}/2)),2)`, 3),
+      // Parement incline : K_a de Coulomb, valeur du noyau.
+      ligne('Coefficient de poussée', 'K_a', `Ka${sfx}`, i.Ka, '-', r.fruit === undefined ? `POWER(TAN(RADIANS(45-phid${sfx}/2)),2)` : undefined, 3),
       ligne('Hauteur du lit le plus chargé', 'h', `h${sfx}`, l.h, 'm', undefined, 3),
       ligne('Profondeur sous la crête', 'z', `z${sfx}`, l.z, 'm', `H-h${sfx}`, 3),
       ligne('Hauteur d’influence du lit', 'S', `Sinf${sfx}`, l.Sv, 'm', undefined, 3),
@@ -385,7 +395,7 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
     const portanceLignes: LigneCalculXlsx[] = [
       ligne('Action verticale de calcul', 'V_d', `Vp${sfx}`, po.Vd, 'kN/m', undefined, 2),
       ligne('Excentricité de la résultante', 'e', `ep${sfx}`, po.e, 'm', undefined, 3),
-      ligne('Largeur efficace', 'B′', `Bp${sfx}`, po.Bp, 'm', `L-2*ep${sfx}`, 3, cl.portance),
+      ligne('Largeur efficace', 'B′', `Bp${sfx}`, po.Bp, 'm', `${nomL}-2*ep${sfx}`, 3, cl.portance),
     ];
     if (po.Bp > 0 && po.qRd !== undefined) {
       portanceLignes.push(
@@ -409,10 +419,10 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
       calcul.push({ titre: `Portance, ${e.nom}`, lignes: portanceLignes });
       verifications.push({
         nom: `Portance, ${e.nom}`,
-        sollicitation: 'L',
+        sollicitation: nomL,
         resistance: `Bp${sfx}`,
         unite: 'm',
-        valeurSollicitation: largeur,
+        valeurSollicitation: largeurBase,
         valeurResistance: po.Bp,
         decimales: 3,
         clause: cl.portance,
@@ -450,19 +460,27 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
       const PG1 = 0.5 * Kab * d.remblaiRetenu.gamma * g.H * g.H;
       const PG2 = Kab * d.qG * g.H;
       const PQ = Kab * d.qQ * g.H;
-      const W0 = d.remblaiRenforce.gamma * g.H * largeur + d.qG * largeur;
+      const W0 = r.fruit === undefined ? d.remblaiRenforce.gamma * g.H * largeur + d.qG * largeur : r.fruit.Wb;
+      // Parement incline : le poids est une valeur du noyau, centree en x_b ; l'excentricite se compte autour de B/2.
+      const decentre = r.fruit === undefined ? '' : '-v_W0*(v_xb-B_base/2)';
       lignes = [
         ligne('Coefficient de poussée du remblai retenu', 'K_a,B', 'Kab', Kab, '-', 'POWER(TAN(RADIANS(45-phi_B/2)),2)', 3, cl.excentricite),
         ligne('Poussée du poids du remblai retenu', 'P_G1', 'v_PG1', PG1, 'kN/m', '0.5*Kab*gamma_B*H*H', 2),
         ligne('Poussée de la surcharge permanente', 'P_G2', 'v_PG2', PG2, 'kN/m', 'Kab*q_G*H', 2),
         ligne('Poussée de la surcharge variable', 'P_Q', 'PQ', PQ, 'kN/m', 'Kab*q_Q*H', 2),
-        ligne('Poids du massif renforcé', 'W_0', 'v_W0', W0, 'kN/m', 'gamma_R*H*L+q_G*L', 2),
-        ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', '(v_PG1*H/3+v_PG2*H/2)/v_W0', 3, cl.excentricite),
-        ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', 'eG+PQ*H/2/v_W0', 3, cl.excentricite),
+        ligne('Poids du massif renforcé', 'W_0', 'v_W0', W0, 'kN/m', r.fruit === undefined ? 'gamma_R*H*L+q_G*L' : undefined, 2),
+        ...(r.fruit === undefined ? [] : [ligne('Abscisse du poids du massif renforcé', 'x_b', 'v_xb', r.fruit.xb, 'm', undefined, 3)]),
+        r.fruit === undefined
+          ? ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', '(v_PG1*H/3+v_PG2*H/2)/v_W0', 3, cl.excentricite)
+          : ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', `ABS((v_PG1*H/3+v_PG2*H/2${decentre})/v_W0)`, 3, cl.excentricite),
+        r.fruit === undefined
+          ? ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', 'eG+PQ*H/2/v_W0', 3, cl.excentricite)
+          : ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', `ABS((v_PG1*H/3+v_PG2*H/2${decentre}+PQ*H/2)/v_W0)`, 3, cl.excentricite),
       ];
     } else {
       // Crete non horizontale : poussees par coins d'essai (valeurs figees) ; poids et excentricites en formules.
       const p = c.poussees;
+      const decentreCrete = r.fruit === undefined ? '' : '-v_Wb*(v_xb-B_base/2)';
       lignes = [
         ligne('Poussée du poids du remblai retenu (coins d’essai)', 'P_G1', 'v_PG1', p.PG1, 'kN/m', undefined, 2, cl.excentricite),
         ligne('Bras de levier de la poussée du remblai retenu', 'b_G1', 'v_bG1', p.brasG1, 'm', undefined, 3),
@@ -472,9 +490,15 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
         ligne('Bras de levier de la poussée de la surcharge variable', 'b_Q', 'v_bQ', p.brasQ, 'm', undefined, 3),
         ligne('Poids du remblai au-dessus du massif', 'W_c', 'v_Wc', c.Wc, 'kN/m', undefined, 2),
         ligne('Abscisse du poids du remblai au-dessus du massif', 'x_c', 'v_xc', c.xc, 'm', undefined, 3),
-        ligne('Poids du massif renforcé et du remblai au-dessus', 'W_0', 'v_W0', c.Wb + c.Wc, 'kN/m', 'gamma_R*H*L+q_G*L+v_Wc', 2),
-        ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', 'ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-L/2))/v_W0)', 3, cl.excentricite),
-        ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', 'ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-L/2)+PQ*v_bQ)/v_W0)', 3, cl.excentricite),
+        ...(r.fruit === undefined
+          ? []
+          : [
+              ligne('Poids du massif renforcé sans le remblai au-dessus', 'W_b', 'v_Wb', c.Wb, 'kN/m', undefined, 2),
+              ligne('Abscisse du poids du massif renforcé', 'x_b', 'v_xb', r.fruit.xb, 'm', undefined, 3),
+            ]),
+        ligne('Poids du massif renforcé et du remblai au-dessus', 'W_0', 'v_W0', c.Wb + c.Wc, 'kN/m', r.fruit === undefined ? 'gamma_R*H*L+q_G*L+v_Wc' : 'v_Wb+v_Wc', 2),
+        ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', `ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-${nomL}/2)${decentreCrete})/v_W0)`, 3, cl.excentricite),
+        ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', `ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-${nomL}/2)${decentreCrete}+PQ*v_bQ)/v_W0)`, 3, cl.excentricite),
       ];
     }
     calcul.push({
@@ -486,10 +510,10 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
     verifications.push({
       nom: 'Excentricité',
       sollicitation: sousG ? 'eG' : 'eGQ',
-      resistance: sousG ? 'L/6' : 'L/3',
+      resistance: sousG ? `${nomL}/6` : `${nomL}/3`,
       unite: 'm',
       valeurSollicitation: sousG ? x.eG : x.eGQ,
-      valeurResistance: sousG ? largeur / 6 : largeur / 3,
+      valeurResistance: sousG ? largeurBase / 6 : largeurBase / 3,
       clause: cl.excentricite,
     });
   }
