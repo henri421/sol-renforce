@@ -23,6 +23,7 @@ import {
 } from 'aedificium-ui';
 import { defautsFhwa, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
 import { coupe, vueGouvernante, vuesDisponibles } from './dessin';
+import { classeurDuCalcul, fichierExcel, TYPE_XLSX } from './excel';
 import { STYLES_TRACE } from './export';
 import { noteDuCalcul } from './note';
 import { textes } from './textes';
@@ -355,6 +356,11 @@ document.addEventListener('click', (evenement) => {
     if (vue === null) return montrerErreur(textes().messages.rienAExporter);
     const trace = coupe(e.calcul, e.resultat, vue, optionsDessin());
     telecharger('sol-renforce-coupe.svg', svgAutonome(trace, STYLES_TRACE), 'image/svg+xml;charset=utf-8');
+  } else if (action === 'exporter-excel') {
+    const infos = cartouche();
+    const classeur = classeurDuCalcul(e.calcul, e.resultat, { ...infos, titre: exige<HTMLElement>('header h1').textContent ?? 'sol-renforce' });
+    const f = fichierExcel(classeur, e.resultat.generation);
+    telecharger(f.nom, f.octets, TYPE_XLSX);
   } else if (action === 'exporter-resultats') {
     const blocs = [blocEntrees(e.calcul), ...blocsResultat(e.resultat)];
     telecharger('sol-renforce-resultats.csv', resultatsEnCsv(blocsEnTexte(blocs)), 'text/csv;charset=utf-8');

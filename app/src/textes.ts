@@ -9,6 +9,7 @@
  */
 
 import { langueCourante, traducteur } from 'aedificium-ui';
+import { CLASSEUR_EN } from './textes-classeur';
 
 const FR = {
   messages: {
@@ -612,6 +613,7 @@ const sourceEn = (s: string): string =>
 
 /** Phrases exactes du noyau (sources, alertes, refus). */
 const EXACTES: Record<string, string> = {
+  ...CLASSEUR_EN,
   ...NOMS_EN,
 
   // Unites des messages de refus.
