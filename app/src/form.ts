@@ -8,12 +8,20 @@
 
 import { profilLu1g } from './annexe';
 import { lireNombre, nombreAffiche } from 'aedificium-ui';
-import type { Approche, Approche2e, ClasseConsequences, Risque } from 'sol-ec7';
+import type { Approche, Approche2e, ClasseConsequences, MethodeStabilite, Risque } from 'sol-ec7';
 import { facteursGlobaux, type FacteurGlobal, type SeuilsGlobaux } from '../../src/global';
 import { creteTalusPalier, defautsGraviteCoherente, litsDepuisGenerateur, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
+import { verifierPente, type ResultatPente } from '../../src/pente';
 import { textes } from './textes';
 
 export type Generation = '1re' | '2e';
+
+/** Ouvrage : mur a parement vertical ou incline (fruit 0 a 20), ou pente renforcee (fruit 20 a 45). */
+export type Ouvrage = 'mur' | 'pente';
+
+/** Methode de stabilite generale de la pente : Bishop (cercles), Spencer ou Janbu (blocs). */
+export type ChoixMethodePente = 'bishop' | 'spencer' | 'janbu';
+export const CHOIX_METHODE_PENTE: readonly ChoixMethodePente[] = ['bishop', 'spencer', 'janbu'];
 
 /** Un lit du tableau saisi : cote et longueur, en texte (virgule decimale acceptee). */
 export interface LitTexte {
@@ -46,8 +54,12 @@ export interface Saisie {
   L: string;
   /** Longueur des armatures du lit le plus haut ; vide : longueur uniforme. */
   Lcrete: string;
-  /** Fruit du parement, angle sur la verticale en degres (0 a 20) ; vide : parement vertical. */
+  /** Fruit du parement, angle sur la verticale en degres (0 a 20 pour un mur, 20 a 45 pour une pente) ; vide : parement vertical. */
   fruit: string;
+  /** Ouvrage : absent dans un ancien fichier (mur). */
+  ouvrage: Ouvrage;
+  /** Methode de la pente (absente d'un mur). */
+  methode: ChoixMethodePente;
   D: string;
   premierLit: string;
   Sv: string;
@@ -115,6 +127,9 @@ export interface Calcul {
   donnees: DonneesMur;
   /** Seuils de la methode classique ; null si elle est desactivee. */
   global: SeuilsGlobaux | null;
+  ouvrage: Ouvrage;
+  /** Methode de stabilite de la pente ; absente pour un mur. */
+  methode?: MethodeStabilite;
 }
 
 export type Lecture = { ok: true; calcul: Calcul } | { ok: false; message: string };
@@ -143,6 +158,8 @@ export function saisieParDefaut(): Saisie {
     L: '5',
     Lcrete: '',
     fruit: '',
+    ouvrage: 'mur',
+    methode: 'bishop',
     D: '0,5',
     premierLit: '0,375',
     Sv: '0,75',
@@ -338,7 +355,11 @@ export function lireSaisie(s: Saisie): Lecture {
         }
       : null;
 
-    return { ok: true, calcul: { donnees, global } };
+    const pente = s.ouvrage === 'pente';
+    return {
+      ok: true,
+      calcul: { donnees, global, ouvrage: pente ? 'pente' : 'mur', ...(pente ? { methode: s.methode } : {}) },
+    };
   } catch (e) {
     if (e instanceof Refus) return { ok: false, message: e.message };
     throw e;
@@ -346,10 +367,23 @@ export function lireSaisie(s: Saisie): Lecture {
 }
 
 /**
+ * Verification de la pente renforcee (noyau de pente). Leve si le calcul porte un mur, ou si le noyau refuse
+ * la saisie (fruit hors de ]20 ; 45], validation commune) ; le message est celui du noyau.
+ */
+export function verifierPenteSaisie(calcul: Calcul): ResultatPente {
+  if (calcul.ouvrage !== 'pente') {
+    throw new Error(textes().refus.pasUnePente);
+  }
+  return verifierPente(calcul.donnees, { methode: calcul.methode ?? 'bishop' });
+}
+
+/**
  * Verification du mur (noyau), la generation en plus. Leve si le noyau refuse la saisie ;
  * le message est celui du noyau.
  */
 export function verifier(calcul: Calcul): Resultat {
+  // Affichage de la pente : etape suivante ; le mur ne passe jamais par ici avec un fruit de pente.
+  if (calcul.ouvrage === 'pente') throw new Error(textes().refus.penteAVenir);
   return {
     ...verifierMur(calcul.donnees),
     generation: calcul.donnees.generation,
@@ -495,6 +529,8 @@ export function relire(contenu: string): Saisie {
     L: texteOu(brut.L, d.L),
     Lcrete: texteOu(brut.Lcrete, d.Lcrete),
     fruit: texteOu(brut.fruit, d.fruit),
+    ouvrage: choixOu(brut.ouvrage, ['mur', 'pente'] as const, d.ouvrage),
+    methode: choixOu(brut.methode, CHOIX_METHODE_PENTE, d.methode),
     D: texteOu(brut.D, d.D),
     premierLit: texteOu(brut.premierLit, d.premierLit),
     Sv: texteOu(brut.Sv, d.Sv),
