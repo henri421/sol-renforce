@@ -359,7 +359,7 @@ function verifierGeosynthetique(a: ArmatureGeosynthetique): void {
 }
 
 /** Refus de saisie de l'ensemble des donnees ; leve au premier defaut, message en francais. */
-function verifierSaisie(d: DonneesMur): void {
+export function verifierSaisie(d: DonneesMur): void {
   const g = d.geometrie;
   strictementPositif(g.H, 'La hauteur H', 'm');
   verifierCrete(g);
@@ -1193,7 +1193,7 @@ function excentricite2g(d: DonneesMur): NonNullable<ResultatMur['excentricite']>
 }
 
 /** Combinaisons de stabilite generale : 1re generation, combinaisonsStabilite1g ; 2e, VC3 + M2. */
-function combinaisonsStabilite(d: DonneesMur): CombinaisonStabilite[] {
+export function combinaisonsStabilite(d: DonneesMur): CombinaisonStabilite[] {
   if (d.generation === '1re') return combinaisonsStabilite1g(d.approche, profil1gDe(d));
   return combinaisonsStabilite2g(d.cc, profil2g());
 }
@@ -1223,7 +1223,7 @@ function jeuResistancesStabilite(d: DonneesMur, cb: CombinaisonStabilite): JeuRe
  * zone du massif renforce, surcharges sur [0 ; L + 3H], un renfort par lit de x = 0 a L.
  * Tranches : nbTranches = 200 (50 tranches donnent un ecart de 0,6 % sur F).
  */
-function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
+export function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
   const { H, D } = d.geometrie;
   const L = largeurMassif(d.geometrie);
   const rr = d.remblaiRenforce;
