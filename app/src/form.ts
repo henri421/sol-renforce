@@ -10,7 +10,7 @@ import { profilLu1g } from './annexe';
 import { lireNombre, nombreAffiche } from 'aedificium-ui';
 import type { Approche, Approche2e, ClasseConsequences, Risque } from 'sol-ec7';
 import { facteursGlobaux, type FacteurGlobal, type SeuilsGlobaux } from '../../src/global';
-import { defautsGraviteCoherente, litsDepuisGenerateur, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
+import { creteTalusPalier, defautsGraviteCoherente, litsDepuisGenerateur, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
 import { textes } from './textes';
 
 export type Generation = '1re' | '2e';
@@ -19,6 +19,12 @@ export type Generation = '1re' | '2e';
 export interface LitTexte {
   h: string;
   L: string;
+}
+
+/** Un point de la crete saisi : abscisse depuis le parement et cote au-dessus de la tete du massif, en texte. */
+export interface PointCreteTexte {
+  x: string;
+  y: string;
 }
 
 /** Une seule saisie : tout est du texte (virgule decimale acceptee), sauf les choix. */
@@ -48,6 +54,11 @@ export interface Saisie {
    * (premier lit, S_v, L, L_crete) donnent les lits ; present, il prime sur eux.
    */
   lits?: LitTexte[];
+  /**
+   * Crete du remblai au-dessus du massif (points x ; y). Absente ou vide : crete horizontale,
+   * calcul d'origine. Le premier point est (0 ; 0).
+   */
+  crete?: PointCreteTexte[];
   /** Remblai renforce et remblai retenu. */
   gammaR: string;
   phiR: string;
@@ -233,6 +244,14 @@ export function lireSaisie(s: Saisie): Lecture {
               L: nb(l.L, textes().refus.litLongueur(k + 1)),
             })),
           }),
+      ...(s.crete === undefined || s.crete.length === 0
+        ? {}
+        : {
+            crete: s.crete.map((p, k) => ({
+              x: nb(p.x, textes().refus.creteX(k + 1)),
+              y: nb(p.y, textes().refus.creteY(k + 1)),
+            })),
+          }),
     };
     const remblaiRenforce = { gamma: nb(s.gammaR, c.gammaR), phiDeg: angle(s.phiR, c.phiR) };
     const remblaiRetenu = { gamma: nb(s.gammaB, c.gammaB), phiDeg: angle(s.phiB, c.phiB) };
@@ -373,6 +392,38 @@ export function genererLits(s: Saisie): { ok: true; lits: LitTexte[] } | { ok: f
   }
 }
 
+/**
+ * Crete « talus d'angle β sur une longueur horizontale, puis palier » : points (0 ; 0),
+ * (Lt ; Lt tan β) et, si le palier est saisi et non nul, (Lt + Lp ; Lt tan β). Refuse en nommant le champ illisible.
+ */
+export function genererCrete(
+  beta: string,
+  longueur: string,
+  palier: string,
+): { ok: true; crete: PointCreteTexte[] } | { ok: false; message: string } {
+  try {
+    const t = textes().refus;
+    const b = nb(beta, t.creteBeta);
+    if (!(b > 0 && b < 90)) throw new Refus(t.phi(t.creteBeta, beta));
+    const Lt = nb(longueur, t.creteLongueur);
+    if (!(Lt > 0)) throw new Refus(t.cu(t.creteLongueur, longueur));
+    const Lp = palier.trim() === '' ? 0 : nb(palier, t.cretePalier);
+    if (!(Lp >= 0)) throw new Refus(t.cu(t.cretePalier, palier));
+    const crete = creteTalusPalier(b, Lt, Lp).map((p) => ({ x: nombreAffiche(p.x, 6), y: nombreAffiche(p.y, 6) }));
+    return { ok: true, crete };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Un point de crete de plus : 2 m apres le dernier, a la meme cote ; premier point (0 ; 0) si le tableau est vide. */
+export function pointCreteAjoute(crete: readonly PointCreteTexte[]): PointCreteTexte {
+  const dernier = crete[crete.length - 1];
+  if (dernier === undefined) return { x: '0', y: '0' };
+  const x = lireNombre(dernier.x);
+  return { x: x === null ? '' : nombreAffiche(x + 2, 6), y: dernier.y };
+}
+
 /** Un lit de plus au-dessus du dernier : 0,5 m plus haut (vide si le massif est atteint), meme longueur. */
 export function litAjoute(lits: readonly LitTexte[], hauteur: string): LitTexte {
   const dernier = lits[lits.length - 1];
@@ -405,6 +456,16 @@ function litsRelus(valeur: unknown): { lits?: LitTexte[] } {
   return lits.length === 0 ? {} : { lits };
 }
 
+/** Crete d'un fichier : absente dans un ancien fichier ; un point illisible est ignore. */
+function creteRelue(valeur: unknown): { crete?: PointCreteTexte[] } {
+  if (!Array.isArray(valeur)) return {};
+  const crete = valeur.flatMap((x): PointCreteTexte[] => {
+    const p = x as { x?: unknown; y?: unknown } | null;
+    return p !== null && typeof p === 'object' && typeof p.x === 'string' && typeof p.y === 'string' ? [{ x: p.x, y: p.y }] : [];
+  });
+  return crete.length === 0 ? {} : { crete };
+}
+
 function choixOu<T extends string>(valeur: unknown, autorisees: readonly T[], defaut: T): T {
   return typeof valeur === 'string' && (autorisees as readonly string[]).includes(valeur) ? (valeur as T) : defaut;
 }
@@ -433,6 +494,7 @@ export function relire(contenu: string): Saisie {
     premierLit: texteOu(brut.premierLit, d.premierLit),
     Sv: texteOu(brut.Sv, d.Sv),
     ...litsRelus(brut.lits),
+    ...creteRelue(brut.crete),
     gammaR: texteOu(brut.gammaR, d.gammaR),
     phiR: texteOu(brut.phiR, d.phiR),
     gammaB: texteOu(brut.gammaB, d.gammaB),

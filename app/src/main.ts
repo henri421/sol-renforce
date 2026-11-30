@@ -21,13 +21,13 @@ import {
   avertissement2eGeneration,
   avertissementAnnexeLu,
 } from 'aedificium-ui';
-import { defautsFhwa, genererLits, litAjoute, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
+import { defautsFhwa, genererCrete, genererLits, pointCreteAjoute, litAjoute, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
 import { coupe, vueGouvernante, vuesDisponibles } from './dessin';
 import { classeurDuCalcul, fichierExcel, TYPE_XLSX } from './excel';
 import { STYLES_TRACE } from './export';
 import { noteDuCalcul } from './note';
 import { textes } from './textes';
-import { blocEntrees, blocsResultat, litsHtml, litsSaisisHtml, messageDErreur, verdictsHtml, voletsHtml } from './vue';
+import { blocEntrees, blocsResultat, creteSaisieHtml, litsHtml, litsSaisisHtml, messageDErreur, verdictsHtml, voletsHtml } from './vue';
 import './style.css';
 
 // La langue d'abord : tout rendu la lit (`index.html` ou `en/index.html`).
@@ -51,6 +51,10 @@ const zones = {
   volets: exige<HTMLElement>('[data-role="volets"]'),
   lits: exige<HTMLElement>('[data-role="lits"]'),
   litsSaisis: exige<HTMLElement>('[data-role="lits-saisis"]'),
+  creteSaisie: exige<HTMLElement>('[data-role="crete-saisie"]'),
+  creteBeta: exige<HTMLInputElement>('[data-role="crete-beta"]'),
+  creteLongueur: exige<HTMLInputElement>('[data-role="crete-longueur"]'),
+  cretePalier: exige<HTMLInputElement>('[data-role="crete-palier"]'),
 };
 const champProjet = exige<HTMLInputElement>('[data-role="projet"]');
 const champElement = exige<HTMLInputElement>('[data-role="element"]');
@@ -117,12 +121,18 @@ function ecrireSaisie(): void {
     else e.value = cle === 'galvanise' ? (v === true ? 'oui' : 'non') : String(v);
   }
   rendreLitsSaisis();
+  rendreCrete();
   ajusterAffichage();
 }
 
 /** Le tableau des lits saisis se redessine aux changements de structure, pas a chaque frappe. */
 function rendreLitsSaisis(): void {
   zones.litsSaisis.innerHTML = litsSaisisHtml(saisie.lits);
+}
+
+/** Le tableau de la crete se redessine aux changements de structure, pas a chaque frappe. */
+function rendreCrete(): void {
+  zones.creteSaisie.innerHTML = creteSaisieHtml(saisie.crete);
 }
 
 function montrerErreur(message: string | null): void {
@@ -291,8 +301,19 @@ function lireEditionLit(cible: EventTarget | null): boolean {
   return true;
 }
 
+/** Une saisie dans le tableau de la crete. */
+function lireEditionCrete(cible: EventTarget | null): boolean {
+  if (!(cible instanceof HTMLInputElement)) return false;
+  const c = cible.dataset.creteChamp;
+  const i = Number(cible.dataset.creteI);
+  if ((c !== 'x' && c !== 'y') || saisie.crete === undefined || saisie.crete[i] === undefined) return false;
+  saisie.crete[i][c] = cible.value;
+  recalculer();
+  return true;
+}
+
 formulaire.addEventListener('input', (evenement) => {
-  if (!lireEditionLit(evenement.target)) lireEdition(evenement.target);
+  if (!lireEditionLit(evenement.target) && !lireEditionCrete(evenement.target)) lireEdition(evenement.target);
 });
 
 for (const option of document.querySelectorAll<HTMLInputElement>('[data-option]')) {
@@ -377,6 +398,31 @@ document.addEventListener('click', (evenement) => {
   if (action === 'lits-revenir') {
     delete saisie.lits;
     rendreLitsSaisis();
+    return recalculer();
+  }
+  if (action === 'crete-generer') {
+    const g = genererCrete(zones.creteBeta.value, zones.creteLongueur.value, zones.cretePalier.value);
+    if (!g.ok) return montrerErreur(g.message);
+    saisie.crete = g.crete;
+    rendreCrete();
+    return recalculer();
+  }
+  if (action === 'crete-ajouter') {
+    const crete = saisie.crete ?? [];
+    saisie.crete = [...crete, pointCreteAjoute(crete)];
+    rendreCrete();
+    return recalculer();
+  }
+  if (action === 'crete-supprimer') {
+    const i = Number(d.i);
+    saisie.crete = (saisie.crete ?? []).filter((_p, k) => k !== i);
+    if (saisie.crete.length === 0) delete saisie.crete;
+    rendreCrete();
+    return recalculer();
+  }
+  if (action === 'crete-horizontale') {
+    delete saisie.crete;
+    rendreCrete();
     return recalculer();
   }
   if (action === 'enregistrer') {

@@ -135,6 +135,13 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
             donnee(`Lit ${k + 1}, longueur`, `L_${k + 1}`, `Llit_${k + 1}`, l.L, 'm', 3),
           ]),
         ];
+  (g.crete ?? []).forEach((p, k) => {
+    if (r.crete === undefined) return;
+    geometrie.push(
+      donnee(`Crête, point ${k + 1}, abscisse depuis le parement`, `x_crête,${k + 1}`, `xcr_${k + 1}`, p.x, 'm', 3),
+      donnee(`Crête, point ${k + 1}, cote au-dessus de la tête`, `y_crête,${k + 1}`, `ycr_${k + 1}`, p.y, 'm', 3),
+    );
+  });
   if (d.cercle !== null) {
     geometrie.push(
       donnee('Cercle imposé, abscisse du centre', 'x_c', 'xc_circ', d.cercle.xc, 'm', 2),
@@ -436,14 +443,15 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
   // Excentricite (2e generation) : calcul ferme, valeurs caracteristiques (coefficients a 1).
   if (r.excentricite !== null) {
     const x = r.excentricite;
-    const Kab = Math.tan(((45 - d.remblaiRetenu.phiDeg / 2) * Math.PI) / 180) ** 2;
-    const PG1 = 0.5 * Kab * d.remblaiRetenu.gamma * g.H * g.H;
-    const PG2 = Kab * d.qG * g.H;
-    const PQ = Kab * d.qQ * g.H;
-    const W0 = d.remblaiRenforce.gamma * g.H * largeur + d.qG * largeur;
-    calcul.push({
-      titre: 'Excentricité',
-      lignes: [
+    const c = r.crete;
+    let lignes: LigneCalculXlsx[];
+    if (c === undefined) {
+      const Kab = Math.tan(((45 - d.remblaiRetenu.phiDeg / 2) * Math.PI) / 180) ** 2;
+      const PG1 = 0.5 * Kab * d.remblaiRetenu.gamma * g.H * g.H;
+      const PG2 = Kab * d.qG * g.H;
+      const PQ = Kab * d.qQ * g.H;
+      const W0 = d.remblaiRenforce.gamma * g.H * largeur + d.qG * largeur;
+      lignes = [
         ligne('Coefficient de poussée du remblai retenu', 'K_a,B', 'Kab', Kab, '-', 'POWER(TAN(RADIANS(45-phi_B/2)),2)', 3, cl.excentricite),
         ligne('Poussée du poids du remblai retenu', 'P_G1', 'v_PG1', PG1, 'kN/m', '0.5*Kab*gamma_B*H*H', 2),
         ligne('Poussée de la surcharge permanente', 'P_G2', 'v_PG2', PG2, 'kN/m', 'Kab*q_G*H', 2),
@@ -451,7 +459,27 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
         ligne('Poids du massif renforcé', 'W_0', 'v_W0', W0, 'kN/m', 'gamma_R*H*L+q_G*L', 2),
         ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', '(v_PG1*H/3+v_PG2*H/2)/v_W0', 3, cl.excentricite),
         ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', 'eG+PQ*H/2/v_W0', 3, cl.excentricite),
-      ],
+      ];
+    } else {
+      // Crete non horizontale : poussees par coins d'essai (valeurs figees) ; poids et excentricites en formules.
+      const p = c.poussees;
+      lignes = [
+        ligne('Poussée du poids du remblai retenu (coins d’essai)', 'P_G1', 'v_PG1', p.PG1, 'kN/m', undefined, 2, cl.excentricite),
+        ligne('Bras de levier de la poussée du remblai retenu', 'b_G1', 'v_bG1', p.brasG1, 'm', undefined, 3),
+        ligne('Poussée de la surcharge permanente (coins d’essai)', 'P_G2', 'v_PG2', p.PG2, 'kN/m', undefined, 2),
+        ligne('Bras de levier de la poussée de la surcharge permanente', 'b_G2', 'v_bG2', p.brasG2, 'm', undefined, 3),
+        ligne('Poussée de la surcharge variable (coins d’essai)', 'P_Q', 'PQ', p.PQ, 'kN/m', undefined, 2),
+        ligne('Bras de levier de la poussée de la surcharge variable', 'b_Q', 'v_bQ', p.brasQ, 'm', undefined, 3),
+        ligne('Poids du remblai au-dessus du massif', 'W_c', 'v_Wc', c.Wc, 'kN/m', undefined, 2),
+        ligne('Abscisse du poids du remblai au-dessus du massif', 'x_c', 'v_xc', c.xc, 'm', undefined, 3),
+        ligne('Poids du massif renforcé et du remblai au-dessus', 'W_0', 'v_W0', c.Wb + c.Wc, 'kN/m', 'gamma_R*H*L+q_G*L+v_Wc', 2),
+        ligne('Excentricité sous G', 'e_G', 'eG', x.eG, 'm', 'ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-L/2))/v_W0)', 3, cl.excentricite),
+        ligne('Excentricité sous G + Q', 'e_G+Q', 'eGQ', x.eGQ, 'm', 'ABS((v_PG1*v_bG1+v_PG2*v_bG2-v_Wc*(v_xc-L/2)+PQ*v_bQ)/v_W0)', 3, cl.excentricite),
+      ];
+    }
+    calcul.push({
+      titre: 'Excentricité',
+      lignes,
     });
     // La plus defavorable des deux limites : L/6 sous G, L/3 sous G + Q.
     const sousG = x.tauxG >= x.tauxGQ;

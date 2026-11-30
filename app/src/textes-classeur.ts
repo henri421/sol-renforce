@@ -135,6 +135,15 @@ export const CLASSEUR_EN: Record<string, string> = {
   'Poids du massif renforcé': 'Weight of the reinforced block',
   'Excentricité sous G': 'Eccentricity under G',
   'Excentricité sous G + Q': 'Eccentricity under G + Q',
+  'Poussée du poids du remblai retenu (coins d’essai)': 'Thrust of the weight of the retained fill (trial wedges)',
+  'Poussée de la surcharge permanente (coins d’essai)': 'Thrust of the permanent surcharge (trial wedges)',
+  'Poussée de la surcharge variable (coins d’essai)': 'Thrust of the variable surcharge (trial wedges)',
+  'Bras de levier de la poussée du remblai retenu': 'Lever arm of the thrust of the retained fill',
+  'Bras de levier de la poussée de la surcharge permanente': 'Lever arm of the thrust of the permanent surcharge',
+  'Bras de levier de la poussée de la surcharge variable': 'Lever arm of the thrust of the variable surcharge',
+  'Poids du remblai au-dessus du massif': 'Weight of the fill above the block',
+  'Abscisse du poids du remblai au-dessus du massif': 'Abscissa of the weight of the fill above the block',
+  'Poids du massif renforcé et du remblai au-dessus': 'Weight of the reinforced block and the fill above it',
 
   // Methode classique.
   'Seuil, rupture des armatures': 'Threshold, reinforcement breakage',

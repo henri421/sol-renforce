@@ -41,6 +41,9 @@ import {
   portanceNonDrainee2g,
   profilAnb2022,
   rechercherCercleCritique,
+  coinCritique,
+  repartitionCoin,
+  type DonneesCoin,
   type Profil1g,
 } from 'sol-ec7';
 
@@ -50,6 +53,12 @@ export interface LitSaisi {
   h: number;
   /** Longueur de l'armature depuis le parement (m), > 0. */
   L: number;
+}
+
+/** Point de la crete : x depuis le parement vers le remblai, y au-dessus de la tete du massif (m). */
+export interface PointCrete {
+  x: number;
+  y: number;
 }
 
 /** Ecart minimal entre deux lits (m). */
@@ -77,6 +86,12 @@ export interface Geometrie {
    * de largeur egale a la longueur du lit le plus bas.
    */
   lits?: LitSaisi[];
+  /**
+   * Crete du remblai au-dessus de la tete du massif, en polyligne : premier point (0 ; 0), x
+   * croissants, y >= 0 ; prolongee horizontalement au-dela du dernier point. Absente, ou toute a
+   * y = 0 : crete horizontale (calcul de Rankine d'origine).
+   */
+  crete?: PointCrete[];
 }
 
 export interface Remblai {
@@ -231,9 +246,26 @@ export interface ResultatStabilite {
   resultat: Extract<ResultatCercle, { valide: true }>;
 }
 
+/** Grandeurs de la crete non horizontale (valeurs representatives, coefficients a 1), pour la note et le classeur. */
+export interface ResultatCrete {
+  /** Largeur du massif, hauteur du dos fictif H + y(L) (m). */
+  L: number;
+  Hdos: number;
+  /** Poussees (kN/m) et bras de levier au-dessus du pied (m) : poids du retenu, surcharges G et Q. */
+  poussees: Poussees;
+  /** Remblai au-dessus du massif : aire sous la crete (m2), poids (kN/m), abscisse du centre de gravite (m). */
+  aire: number;
+  Wc: number;
+  xc: number;
+  /** Poids du massif sans ce remblai, W0 sans Wc (kN/m). */
+  Wb: number;
+}
+
 export interface ResultatMur {
   /** Nom du profil de coefficients. */
   profil: string;
+  /** Presente seulement si la crete n'est pas horizontale. */
+  crete?: ResultatCrete;
   lits: Lit[];
   /** Acier seulement : perte d'epaisseur par face (mm) et section par feuillard (mm2). */
   section: { deltaE: number; A0: number; Ar: number; rapport: number } | null;
@@ -307,6 +339,7 @@ function verifierGeosynthetique(a: ArmatureGeosynthetique): void {
 function verifierSaisie(d: DonneesMur): void {
   const g = d.geometrie;
   strictementPositif(g.H, 'La hauteur H', 'm');
+  verifierCrete(g);
   if (g.lits !== undefined) {
     litsTries(g);
   } else {
@@ -354,6 +387,86 @@ function verifierSaisie(d: DonneesMur): void {
     strictementPositif(c.gRt, 'Le coefficient interne γRt', 'sans unité');
     strictementPositif(c.gRpo, 'Le coefficient interne γRpo', 'sans unité');
   }
+}
+
+/** Refus d'une crete mal saisie (premier point (0 ; 0), x croissants, cotes positives ou nulles). */
+function verifierCrete(g: Geometrie): void {
+  const c = g.crete;
+  if (c === undefined) return;
+  if (c.length === 0) throw new Error('La crête est vide : saisir au moins le point (0 ; 0) ou la supprimer.');
+  c.forEach((p, k) => {
+    if (!(Number.isFinite(p.x) && Number.isFinite(p.y))) {
+      throw new Error(`Le point ${k + 1} de la crête est illisible (x et y doivent être des nombres).`);
+    }
+    if (p.y < 0) {
+      throw new Error(`La cote du point ${k + 1} de la crête (${fr(p.y)} m) doit être positive ou nulle : la crête est au-dessus de la tête du massif.`);
+    }
+  });
+  if (c[0].x !== 0 || c[0].y !== 0) {
+    throw new Error('Le premier point de la crête doit être (0 ; 0), à la tête du parement.');
+  }
+  for (let k = 1; k < c.length; k++) {
+    if (!(c[k].x > c[k - 1].x)) {
+      throw new Error(`Les abscisses de la crête doivent être strictement croissantes (point ${k + 1} : x = ${fr(c[k].x)} m).`);
+    }
+  }
+}
+
+/**
+ * Crete « talus d'angle beta (degres) sur une longueur horizontale, puis palier » : points (0 ; 0),
+ * (Lt ; Lt tan beta) et, si le palier est non nul, (Lt + Lp ; Lt tan beta).
+ */
+export function creteTalusPalier(betaDeg: number, longueurTalus: number, palier: number): PointCrete[] {
+  const y = longueurTalus * Math.tan(betaDeg * RAD);
+  const c: PointCrete[] = [{ x: 0, y: 0 }, { x: longueurTalus, y }];
+  if (palier > 0) c.push({ x: longueurTalus + palier, y });
+  return c;
+}
+
+/** Vrai si la crete est saisie et n'est pas partout a y = 0 (sinon : chemin d'origine). */
+export function creteNonPlate(g: Geometrie): boolean {
+  return g.crete !== undefined && g.crete.some((p) => p.y !== 0);
+}
+
+/** Cote de la crete en x (interpolation lineaire, prolongee horizontalement), 0 si absente. */
+export function hauteurCrete(g: Geometrie, x: number): number {
+  const c = g.crete;
+  if (c === undefined || x <= 0) return 0;
+  for (let i = 0; i + 1 < c.length; i++) {
+    if (x <= c[i + 1].x) return c[i].y + ((c[i + 1].y - c[i].y) * (x - c[i].x)) / (c[i + 1].x - c[i].x);
+  }
+  return c[c.length - 1].y;
+}
+
+/** Maximum de la cote de la crete sur [0 ; X] : atteint a un sommet ou en X (polyligne). */
+export function maxCrete(g: Geometrie, X: number): number {
+  const c = g.crete;
+  if (c === undefined) return 0;
+  let m = hauteurCrete(g, X);
+  for (const p of c) if (p.x <= X && p.y > m) m = p.y;
+  return m;
+}
+
+/** Aire sous la crete entre 0 et X (m2) et abscisse de son centre de gravite (m depuis le parement). */
+export function aireCrete(g: Geometrie, X: number): { aire: number; xg: number } {
+  const c = g.crete;
+  if (c === undefined || X <= 0) return { aire: 0, xg: X / 2 };
+  const xs = [0, ...c.map((p) => p.x).filter((x) => x > 0 && x < X), X];
+  let aire = 0;
+  let moment = 0;
+  for (let i = 0; i + 1 < xs.length; i++) {
+    const a = xs[i];
+    const b = xs[i + 1];
+    const ya = hauteurCrete(g, a);
+    const yb = hauteurCrete(g, b);
+    const w = b - a;
+    const A = ((ya + yb) / 2) * w;
+    // Trapeze : centre de gravite a a + w (ya + 2 yb) / (3 (ya + yb)) ; rectangle si ya + yb = 0.
+    const xg = ya + yb > 0 ? a + (w * (ya + 2 * yb)) / (3 * (ya + yb)) : a + w / 2;
+    aire += A;
+    moment += A * xg;
+  }
+  return { aire, xg: aire > 0 ? moment / aire : X / 2 };
 }
 
 /**
@@ -700,7 +813,11 @@ function calculerInterne(d: DonneesMur, j: JeuInterne): ResultatInterne {
 
   const lits = positionsLits(g).map((lit): ResultatLit => {
     const z = lit.z;
-    const sigmaV = j.gGdst * (gamma * z + d.qG) + j.gQdst * d.qQ;
+    // Crete non horizontale : hauteur de remblai prise au maximum de la crete sur la longueur du lit
+    // (regle sure, plus forte contrainte verticale que sous le seul remblai du massif).
+    const Llit0 = longueurLit(g, lit.h);
+    const zCrete = z + maxCrete(g, Llit0);
+    const sigmaV = j.gGdst * (gamma * zCrete + d.qG) + j.gQdst * d.qQ;
     let K = Ka;
     if (a.type === 'acier') {
       const kz = a.KsurKa0 + ((a.KsurKaZ0 - a.KsurKa0) * Math.min(z, a.z0)) / a.z0;
@@ -790,12 +907,76 @@ function combinaisonsExternes(d: DonneesMur): ComboExterne[] {
   return combinaisons2g(d.approche2e, d.cc, profil2g()).map(versCombo);
 }
 
+/** Poussees horizontales du remblai retenu (kN/m) et leurs bras de levier au-dessus du pied (m). */
+export interface Poussees {
+  PG1: number;
+  PG2: number;
+  PQ: number;
+  brasG1: number;
+  brasG2: number;
+  brasQ: number;
+}
+
+const memoPoussees = new Map<string, Poussees>();
+
+/**
+ * Poussee d'une crete non horizontale par la methode des coins d'essai (sol-ec7) : dos fictif
+ * vertical a x = largeur du massif, de hauteur H + y(largeur), delta = 0, c = 0, terrain = la crete
+ * au-dela du dos, translatee. Les surcharges sont des bandes sur tout le terrain ; chacune est
+ * comptee en ajoutant sa charge au cas precedent (sol seul, + qG, + qQ), la difference etant la
+ * poussee de la surcharge (le coin critique depend de la charge). Point d'application : repartition
+ * des coins le long du dos (sol-ec7).
+ */
+function pousseesCoins(d: DonneesMur, gammaPhi: number): Poussees {
+  const g = d.geometrie;
+  const L = largeurMassif(g);
+  const clef = JSON.stringify([g.H, L, g.crete, d.remblaiRetenu, gammaPhi, d.qG, d.qQ]);
+  const connu = memoPoussees.get(clef);
+  if (connu !== undefined) return connu;
+  const Hdos = g.H + hauteurCrete(g, L);
+  const phi = Math.atan(Math.tan(d.remblaiRetenu.phiDeg * RAD) / gammaPhi);
+  const terrain = [{ x: 0, y: Hdos }, ...(g.crete ?? []).filter((p) => p.x > L).map((p) => ({ x: p.x - L, y: g.H + p.y }))];
+  const cas = (q: number): { P: number; M: number } => {
+    const dc: DonneesCoin = {
+      H: Hdos,
+      lambda: 0,
+      terrain,
+      gamma: d.remblaiRetenu.gamma,
+      phi,
+      c: 0,
+      delta: 0,
+      mode: 'actif',
+      ...(q > 0 ? { bandes: [{ x0: 0, x1: 1e4, q }] } : {}),
+    };
+    const P = coinCritique(dc).Ph;
+    const r = repartitionCoin(dc);
+    return { P, M: P * (Hdos - r.zPh) };
+  };
+  const c0 = cas(0);
+  const c1 = d.qG > 0 ? cas(d.qG) : c0;
+  const c2 = d.qQ > 0 ? cas(d.qG + d.qQ) : c1;
+  const bras = (a: { P: number; M: number }, b: { P: number; M: number }): number =>
+    b.P - a.P > 1e-12 ? (b.M - a.M) / (b.P - a.P) : Hdos / 2;
+  const r: Poussees = {
+    PG1: c0.P,
+    PG2: c1.P - c0.P,
+    PQ: c2.P - c1.P,
+    brasG1: c0.P > 0 ? c0.M / c0.P : Hdos / 3,
+    brasG2: bras(c0, c1),
+    brasQ: bras(c1, c2),
+  };
+  memoPoussees.set(clef, r);
+  return r;
+}
+
 /**
  * Poussee horizontale du remblai retenu, coin de Rankine (PLAN.md, stabilite externe) :
  * tan phi_b,d = tan phi_b / gammaPhi ; PG1 = ½ Ka,b γb H² ; PG2 = Ka,b qG H ; PQ = Ka,b qQ H.
+ * Crete non horizontale : coins d'essai (`pousseesCoins`).
  * gammaPhi vaut 1 pour la valeur representative (2e generation et stabilite).
  */
-function poussees(d: DonneesMur, gammaPhi: number): { PG1: number; PG2: number; PQ: number } {
+export function poussees(d: DonneesMur, gammaPhi: number): Poussees {
+  if (creteNonPlate(d.geometrie)) return pousseesCoins(d, gammaPhi);
   const H = d.geometrie.H;
   const phiBd = Math.atan(Math.tan(d.remblaiRetenu.phiDeg * RAD) / gammaPhi);
   const Kab = kRankine(phiBd);
@@ -803,13 +984,23 @@ function poussees(d: DonneesMur, gammaPhi: number): { PG1: number; PG2: number; 
     PG1: 0.5 * Kab * d.remblaiRetenu.gamma * H * H,
     PG2: Kab * d.qG * H,
     PQ: Kab * d.qQ * H,
+    brasG1: H / 3,
+    brasG2: H / 2,
+    brasQ: H / 2,
   };
 }
 
-/** Poids du massif renforce par metre, W0 = γr H L + qG L (surcharge permanente sur la crete). */
-function poidsMassif(d: DonneesMur): number {
+/**
+ * Poids du massif renforce par metre, W0 = γr H L + qG L (surcharge permanente sur la crete), plus
+ * le remblai au-dessus du massif (aire sous la crete entre 0 et L, au poids γr) : `Wc`, applique a
+ * l'abscisse `xc` depuis le parement. `Wb` est le poids sans ce remblai, applique en L/2.
+ */
+function poidsMassif(d: DonneesMur): { W0: number; Wb: number; Wc: number; xc: number } {
   const L = largeurMassif(d.geometrie);
-  return d.remblaiRenforce.gamma * d.geometrie.H * L + d.qG * L;
+  const Wb = d.remblaiRenforce.gamma * d.geometrie.H * L + d.qG * L;
+  const { aire, xg } = aireCrete(d.geometrie, L);
+  const Wc = d.remblaiRenforce.gamma * aire;
+  return { W0: Wb + Wc, Wb, Wc, xc: xg };
 }
 
 /**
@@ -835,11 +1026,10 @@ function qUltime(d: DonneesMur, c: ComboExterne, Bp: number, Hd: number, Vd: num
 
 /** Glissement et portance d'une combinaison (EN 1997-1, clauses 6.5.3 et 6.5.4 ; EN 1997-3, clauses 5). */
 function calculerExterne(d: DonneesMur, c: ComboExterne): ResultatExterne {
-  const { H } = d.geometrie;
   const L = largeurMassif(d.geometrie);
   const f = d.fondation;
-  const { PG1, PG2, PQ } = poussees(d, c.gPhi);
-  const W0 = poidsMassif(d);
+  const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, c.gPhi);
+  const { W0, Wc, xc } = poidsMassif(d);
   const tanPhiR = Math.tan(d.remblaiRenforce.phiDeg * RAD);
 
   // Glissement a la base.
@@ -855,8 +1045,9 @@ function calculerExterne(d: DonneesMur, c: ComboExterne): ResultatExterne {
 
   // Portance : excentricite de la resultante, largeur efficace B' = L − 2e.
   const Vp = c.gGdst * W0 + c.gQdst * d.qQ * L;
-  const Md = c.gGdst * (PG1 * (H / 3) + PG2 * (H / 2)) + c.gQdst * PQ * (H / 2);
-  const e = Md / Vp;
+  const Md = c.gGdst * (PG1 * brasG1 + PG2 * brasG2) + c.gQdst * PQ * brasQ;
+  // Le remblai au-dessus du massif (xc ≠ L/2) decentre la charge verticale ; excentricite en valeur absolue.
+  const e = Math.abs((Md - c.gGdst * Wc * (xc - L / 2)) / Vp);
   const Bp = L - 2 * e;
   const detailP: Record<string, number> = { e, Bp, Vd: Vp, Hd };
   let tauxP: number;
@@ -888,24 +1079,24 @@ function basculement(
   gGstb: number,
   gammaPhi: number,
 ): { nom: string; Mdst: number; Mstb: number; taux: number; conforme: boolean } {
-  const { H } = d.geometrie;
   const L = largeurMassif(d.geometrie);
-  const { PG1, PG2, PQ } = poussees(d, gammaPhi);
-  const Mdst = gGdst * (PG1 * (H / 3) + PG2 * (H / 2)) + gQdst * PQ * (H / 2);
-  const Mstb = gGstb * poidsMassif(d) * (L / 2);
+  const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, gammaPhi);
+  const Mdst = gGdst * (PG1 * brasG1 + PG2 * brasG2) + gQdst * PQ * brasQ;
+  const { Wb, Wc, xc } = poidsMassif(d);
+  const Mstb = gGstb * (Wb * (L / 2) + Wc * xc);
   const taux = Mdst / Mstb;
   return { nom, Mdst, Mstb, taux, conforme: taux <= 1 };
 }
 
 /** Excentricite de la resultante, 2e generation seulement (EN 1997-3:2025, tableau 5.3). */
 function excentricite2g(d: DonneesMur): NonNullable<ResultatMur['excentricite']> {
-  const { H } = d.geometrie;
   const L = largeurMassif(d.geometrie);
-  const { PG1, PG2, PQ } = poussees(d, 1);
-  const W0 = poidsMassif(d);
-  const eG = (PG1 * (H / 3) + PG2 * (H / 2)) / W0;
+  const { PG1, PG2, PQ, brasG1, brasG2, brasQ } = poussees(d, 1);
+  const { W0, Wc, xc } = poidsMassif(d);
+  const eGs = (PG1 * brasG1 + PG2 * brasG2 - Wc * (xc - L / 2)) / W0;
+  const eG = Math.abs(eGs);
   const tauxG = eG / (L / 6);
-  const eGQ = eG + (PQ * (H / 2)) / W0;
+  const eGQ = Math.abs(eGs + (PQ * brasQ) / W0);
   const tauxGQ = eGQ / (L / 3);
   const taux = Math.max(tauxG, tauxGQ);
   return { eG, tauxG, eGQ, tauxGQ, taux, conforme: taux <= 1 };
@@ -953,7 +1144,8 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
     f.drainage === 'draine'
       ? { nom: 'fondation', base: -3 * H, gamma: f.gamma, gammaSat: f.gamma, drainage: 'draine', phi: (f.phiDeg ?? 0) * RAD, c: f.c ?? 0 }
       : { nom: 'fondation', base: -3 * H, gamma: f.gamma, gammaSat: f.gamma, drainage: 'non_draine', cu: f.cu };
-  const xFin = L + 3 * H;
+  const crete = d.geometrie.crete ?? [{ x: 0, y: 0 }];
+  const xFin = Math.max(L + 3 * H, crete[crete.length - 1].x + 0.01 + H);
   const jr = jeuResistancesStabilite(d, cb);
   const renforts: Renfort[] = positionsLits(d.geometrie).map((lit) => ({
     y: lit.h,
@@ -968,8 +1160,9 @@ function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
     profil: [
       { x: -2 * H, y: D },
       { x: 0, y: D },
-      { x: 0.01, y: H },
-      { x: xFin, y: H },
+      // Crete : ses points, decales du fruit de 1 cm (le premier est la tete du parement).
+      ...crete.map((p) => ({ x: 0.01 + p.x, y: H + p.y })),
+      { x: xFin, y: H + crete[crete.length - 1].y },
     ],
     couches: [
       { nom: 'remblai retenu', base: 0, gamma: rb.gamma, gammaSat: rb.gamma, drainage: 'draine', phi: rb.phiDeg * RAD, c: 0 },
@@ -1121,8 +1314,24 @@ export function verifierMur(d: DonneesMur): ResultatMur {
   for (const s of stabilite) candidats.push({ verification: 'stabilite', combinaison: s.nom, taux: s.taux });
   const gouvernant = candidats.reduce((m, c) => (c.taux > m.taux ? c : m));
 
+  let crete: ResultatCrete | undefined;
+  if (creteNonPlate(d.geometrie)) {
+    const L = largeurMassif(d.geometrie);
+    const pm = poidsMassif(d);
+    crete = {
+      L,
+      Hdos: d.geometrie.H + hauteurCrete(d.geometrie, L),
+      poussees: poussees(d, 1),
+      aire: aireCrete(d.geometrie, L).aire,
+      Wc: pm.Wc,
+      xc: pm.xc,
+      Wb: pm.Wb,
+    };
+  }
+
   return {
     profil: nomProfil(d),
+    ...(crete === undefined ? {} : { crete }),
     lits,
     section,
     interne,

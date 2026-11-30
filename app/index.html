@@ -77,6 +77,25 @@
               <button type="button" data-action="lits-revenir">Revenir à l’espacement</button>
             </div>
             <div data-role="lits-saisis"></div>
+            <div class="sous-titre">Crête du remblai</div>
+            <label>
+              <span>Angle β du talus (degrés)</span>
+              <input type="text" inputmode="decimal" data-role="crete-beta" value="20" />
+            </label>
+            <label>
+              <span>Longueur horizontale du talus (m)</span>
+              <input type="text" inputmode="decimal" data-role="crete-longueur" value="4" />
+            </label>
+            <label>
+              <span>Longueur du palier ensuite (m)</span>
+              <input type="text" inputmode="decimal" data-role="crete-palier" value="10" />
+            </label>
+            <div class="boutons">
+              <button type="button" data-action="crete-generer">Générer le talus</button>
+              <button type="button" data-action="crete-ajouter">Ajouter un point</button>
+              <button type="button" data-action="crete-horizontale">Crête horizontale</button>
+            </div>
+            <div data-role="crete-saisie"></div>
           </fieldset>
 
           <fieldset>

@@ -77,6 +77,25 @@
               <button type="button" data-action="lits-revenir">Back to the spacing</button>
             </div>
             <div data-role="lits-saisis"></div>
+            <div class="sous-titre">Crest of the fill</div>
+            <label>
+              <span>Slope angle β (degrees)</span>
+              <input type="text" inputmode="decimal" data-role="crete-beta" value="20" />
+            </label>
+            <label>
+              <span>Horizontal length of the slope (m)</span>
+              <input type="text" inputmode="decimal" data-role="crete-longueur" value="4" />
+            </label>
+            <label>
+              <span>Length of the berm after it (m)</span>
+              <input type="text" inputmode="decimal" data-role="crete-palier" value="10" />
+            </label>
+            <div class="boutons">
+              <button type="button" data-action="crete-generer">Generate the slope</button>
+              <button type="button" data-action="crete-ajouter">Add a point</button>
+              <button type="button" data-action="crete-horizontale">Horizontal crest</button>
+            </div>
+            <div data-role="crete-saisie"></div>
           </fieldset>
 
           <fieldset>

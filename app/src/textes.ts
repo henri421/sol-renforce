@@ -25,6 +25,11 @@ const FR = {
     diviseurVide: (champ: string) => `${champ} : diviseur à saisir, la norme n’en donne pas.`,
     seuilGlobal: (champ: string, brut: string) => `${champ} : coefficient global strictement positif attendu, « ${brut} » saisi.`,
     format: (recu: string, attendu: string) => `Fichier non reconnu : le champ format vaut « ${recu} », « ${attendu} » attendu.`,
+    creteX: (n: number) => `abscisse du point ${n} de la crête (m)`,
+    creteY: (n: number) => `cote du point ${n} de la crête (m)`,
+    creteBeta: 'angle β du talus de crête (degrés)',
+    creteLongueur: 'longueur horizontale du talus de crête (m)',
+    cretePalier: 'longueur du palier de crête (m)',
     litCote: (n: number) => `cote du lit ${n} (m)`,
     litLongueur: (n: number) => `longueur du lit ${n} (m)`,
     /** Libelles des champs de la saisie, tels qu'ils apparaissent dans les refus. */
@@ -82,6 +87,15 @@ const FR = {
     supprimer: 'Supprimer',
     vide: 'Aucun tableau : les lits viennent du premier lit, de S_v et de L ci-dessus. « Générer depuis l’espacement » remplit le tableau, que l’on peut ensuite modifier lit par lit.',
     actif: 'Le tableau prime sur le premier lit, S_v, L et la longueur en crête.',
+  },
+  /** Tableau des points de la crete (formulaire). */
+  creteSaisie: {
+    numero: 'Point',
+    abscisse: 'Abscisse x (m)',
+    cote: 'Cote y (m)',
+    supprimer: 'Supprimer',
+    vide: 'Crête horizontale : le dessus du remblai est à la cote H, partout. « Générer le talus » ou « Ajouter un point » saisit une crête en polyligne.',
+    actif: 'Les abscisses x se comptent depuis le parement ; les cotes y au-dessus de la tête du massif (premier point (0 ; 0)). La crête est prolongée horizontalement après le dernier point.',
   },
   page: {
     elementAbsent: (selecteur: string) => `Élément absent de la page : ${selecteur}`,
@@ -142,6 +156,8 @@ const FR = {
     largeurMassif: 'Largeur du massif (longueur du lit le plus bas)',
     lit: (k: number) => `Lit ${k}, cote et longueur`,
     litValeur: (h: string, L: string) => `h = ${h} m ; L = ${L} m`,
+    cretePoint: (k: number) => `Crête, point ${k}, abscisse et cote`,
+    cretePointValeur: (x: string, y: string) => `x = ${x} m ; y = ${y} m`,
     remblaiRenforce: 'Remblai renforcé',
     remblaiRetenu: 'Remblai retenu',
     fondation: 'Sol de fondation',
@@ -265,6 +281,7 @@ const FR = {
       'Stabilité générale : Bishop simplifié, 200 tranches ; le terrain devant le parement est compté en remblai retenu ; la recherche ne garde que les cercles qui sortent au pied ou devant.',
     ],
     hypotheseLits: 'Tableau des lits saisi : hauteur d’influence d’un lit = demi-distance aux lits voisins (de la base au premier lit, du dernier lit à la crête : la demi-distance au seul voisin) ; stabilité externe sur le massif de largeur égale à la longueur du lit le plus bas.',
+    hypotheseCrete: 'Crête non horizontale : la contrainte verticale d’un lit est γ·(z + y_max) + q, y_max étant le maximum de la cote de la crête sur la longueur du lit (règle sûre, la plus forte hauteur de remblai au-dessus du lit) ; la poussée du remblai retenu sur le dos du massif est celle du coin critique (coins d’essai, méthode de Culmann, sol-ec7), surface = crête au-delà du dos, δ = 0, et remplace la poussée de Rankine ; son point d’application vient de la répartition des coins ; le remblai au-dessus du massif entre dans le poids et le moment stabilisant, et la crête est transmise à Bishop. La résistance à l’arrachement et le rapport K/Ka restent calculés sans le remblai de la crête (choix prudent).',
     tractions: {
       acier: 'Feuillards d’acier : gravité cohérente (F.3.2), ligne des tractions maximales bilinéaire (0,3·H), profil K/Ka saisi.',
       geosynthetique: 'Géosynthétique : coin de Rankine (F.3.3), ligne des tractions maximales à 45° − φ/2.',
@@ -301,6 +318,11 @@ const EN: Textes = {
     diviseurVide: (champ: string) => `${champ}: divisor to enter, the standard gives none.`,
     seuilGlobal: (champ: string, brut: string) => `${champ}: strictly positive global factor expected, got “${brut}”.`,
     format: (recu: string, attendu: string) => `Unknown file: the format field is “${recu}”, expected “${attendu}”.`,
+    creteX: (n: number) => `abscissa of crest point ${n} (m)`,
+    creteY: (n: number) => `height of crest point ${n} (m)`,
+    creteBeta: 'angle β of the crest slope (degrees)',
+    creteLongueur: 'horizontal length of the crest slope (m)',
+    cretePalier: 'length of the crest berm (m)',
     litCote: (n: number) => `height of layer ${n} (m)`,
     litLongueur: (n: number) => `length of layer ${n} (m)`,
     champs: {
@@ -356,6 +378,15 @@ const EN: Textes = {
     supprimer: 'Delete',
     vide: 'No table: the layers come from the first layer, S_v and L above. “Generate from the spacing” fills the table, which can then be edited layer by layer.',
     actif: 'The table overrides the first layer, S_v, L and the crest length.',
+  },
+  /** Table of crest points (form). */
+  creteSaisie: {
+    numero: 'Point',
+    abscisse: 'Abscissa x (m)',
+    cote: 'Height y (m)',
+    supprimer: 'Delete',
+    vide: 'Horizontal crest: the top of the fill is at level H everywhere. “Generate the slope” or “Add a point” enters a polyline crest.',
+    actif: 'Abscissae x are measured from the facing; heights y above the top of the block (first point (0 ; 0)). The crest continues horizontally after the last point.',
   },
   page: {
     elementAbsent: (selecteur: string) => `Element missing from the page: ${selecteur}`,
@@ -414,6 +445,8 @@ const EN: Textes = {
     largeurMassif: 'Width of the block (length of the lowest layer)',
     lit: (k: number) => `Layer ${k}, height and length`,
     litValeur: (h: string, L: string) => `h = ${h} m; L = ${L} m`,
+    cretePoint: (k: number) => `Crest, point ${k}, abscissa and height`,
+    cretePointValeur: (x: string, y: string) => `x = ${x} m; y = ${y} m`,
     remblaiRenforce: 'Reinforced fill',
     remblaiRetenu: 'Retained fill',
     fondation: 'Foundation soil',
@@ -534,6 +567,7 @@ const EN: Textes = {
       'Overall stability: simplified Bishop, 200 slices; the ground in front of the face is counted as retained fill; the search keeps only circles exiting at or in front of the toe.',
     ],
     hypotheseLits: 'Table of layers entered: influence height of a layer = half the distance to its neighbours (from the base to the first layer and from the last layer to the crest, half the distance to the single neighbour); external stability on a block of width equal to the length of the lowest layer.',
+    hypotheseCrete: 'Non-horizontal crest: the vertical stress at a layer is γ·(z + y_max) + q, y_max being the maximum crest height over the length of the layer (safe rule, the greatest fill height above the layer); the thrust of the retained fill on the back of the block is that of the critical wedge (trial wedges, Culmann method, sol-ec7), surface = crest beyond the back, δ = 0, and replaces the Rankine thrust; its point of application comes from the wedge distribution; the fill above the block enters the weight and the stabilising moment, and the crest is passed to Bishop. The pull-out resistance and the K/Ka ratio are still computed without the crest fill (conservative choice).',
     tractions: {
       acier: 'Steel strips: coherent gravity (F.3.2), bilinear line of maximum tension (0.3·H), K/Ka profile as entered.',
       geosynthetique: 'Geosynthetic: Rankine wedge (F.3.3), line of maximum tension at 45° − φ/2.',
@@ -786,9 +820,9 @@ const REGLES: [RegExp, (_m: string, ...g: string[]) => string][] = [
   ],
 
   // Tableau des lits.
-  [/^Lit (d+), cote$/, (_m: string, n: string) => `Layer ${n}, height`],
-  [/^Lit (d+), longueur$/, (_m: string, n: string) => `Layer ${n}, length`],
-  [/^Lit (d+), cote et longueur$/, (_m: string, n: string) => `Layer ${n}, height and length`],
+  [/^Lit (\d+), cote$/, (_m: string, n: string) => `Layer ${n}, height`],
+  [/^Lit (\d+), longueur$/, (_m: string, n: string) => `Layer ${n}, length`],
+  [/^Lit (\d+), cote et longueur$/, (_m: string, n: string) => `Layer ${n}, height and length`],
   [
     /^Le tableau des lits est vide : saisir au moins un lit\.$/,
     () => 'The table of layers is empty: enter at least one layer.',
@@ -811,6 +845,32 @@ const REGLES: [RegExp, (_m: string, ...g: string[]) => string][] = [
     /^Le lit h = (.+) m \(L = (.+) m\) est plus court que le lit le plus bas \(L = (.+) m\) : la stabilité externe retient la largeur du lit le plus bas\.$/,
     (_m: string, h: string, L: string, Lb: string) =>
       `The layer at h = ${nombreEn(h)} m (L = ${nombreEn(L)} m) is shorter than the lowest layer (L = ${nombreEn(Lb)} m): external stability takes the width of the lowest layer.`,
+  ],
+
+  // Crete.
+  [/^Crête, point (\d+), abscisse depuis le parement$/, (_m: string, n: string) => `Crest, point ${n}, abscissa from the facing`],
+  [/^Crête, point (\d+), cote au-dessus de la tête$/, (_m: string, n: string) => `Crest, point ${n}, height above the top`],
+  [
+    /^La crête est vide : saisir au moins le point \(0 ; 0\) ou la supprimer\.$/,
+    () => 'The crest is empty: enter at least the point (0 ; 0) or remove it.',
+  ],
+  [
+    /^Le point (\d+) de la crête est illisible \(x et y doivent être des nombres\)\.$/,
+    (_m: string, n: string) => `Crest point ${n} is unreadable (x and y must be numbers).`,
+  ],
+  [
+    /^La cote du point (\d+) de la crête \((.+) m\) doit être positive ou nulle : la crête est au-dessus de la tête du massif\.$/,
+    (_m: string, n: string, y: string) =>
+      `The height of crest point ${n} (${nombreEn(y)} m) must be zero or positive: the crest is above the top of the block.`,
+  ],
+  [
+    /^Le premier point de la crête doit être \(0 ; 0\), à la tête du parement\.$/,
+    () => 'The first crest point must be (0 ; 0), at the top of the facing.',
+  ],
+  [
+    /^Les abscisses de la crête doivent être strictement croissantes \(point (\d+) : x = (.+) m\)\.$/,
+    (_m: string, n: string, x: string) =>
+      `Crest abscissae must be strictly increasing (point ${n}: x = ${nombreEn(x)} m).`,
   ],
 
   // Alertes parametrees.

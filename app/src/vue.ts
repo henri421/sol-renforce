@@ -4,6 +4,7 @@
  */
 
 import { type BlocResultat, echapper, type LigneResultat, nombreAffiche, notationHtml, tauxAffiche } from 'aedificium-ui';
+import { creteNonPlate } from '../../src/mur';
 import type { Calcul, Resultat } from './form';
 import { phrase, ponctuer, textes } from './textes';
 
@@ -132,6 +133,9 @@ export function entreesParSection(calcul: Calcul): EntreesParSection {
           ligne(SY.D, e.encastrement, m(g.D)),
           ...tries.map((l, k) => ligne(`L_${k + 1}`, e.lit(k + 1), e.litValeur(aff(l.h, 3), aff(l.L, 3)))),
         ];
+  if (creteNonPlate(g)) {
+    (g.crete ?? []).forEach((p, k) => geometrie.push(ligne(`P_${k + 1}`, e.cretePoint(k + 1), e.cretePointValeur(aff(p.x, 3), aff(p.y, 3)))));
+  }
   if (d.cercle !== null) {
     geometrie.push(ligne(SY.cercle, e.cercleImpose, textes().vue.cercle(aff(d.cercle.xc, 2), aff(d.cercle.yc, 2), aff(d.cercle.R, 2))));
   }
@@ -504,6 +508,28 @@ export function litsHtml(r: Resultat, combinaison: string): string {
 
 export function messageDErreur(e: unknown): string {
   return phrase(e instanceof Error ? e.message : String(e));
+}
+
+/**
+ * Tableau des points de la crete saisis, editable : une ligne par point (x, y, suppression).
+ * Les champs portent `data-crete-champ` et `data-crete-i` ; absent ou vide, seule la consigne s'affiche.
+ */
+export function creteSaisieHtml(crete: readonly { x: string; y: string }[] | undefined): string {
+  const t = textes().creteSaisie;
+  if (crete === undefined || crete.length === 0) return `<p class="note">${notationHtml(t.vide)}</p>`;
+  const champ = (c: 'x' | 'y', i: number, v: string): string =>
+    `<input type="text" inputmode="decimal" data-crete-champ="${c}" data-crete-i="${i}" value="${echapper(v)}" />`;
+  const lignes = crete
+    .map(
+      (p, i) =>
+        `<tr data-crete-saisi><td class="n">${i + 1}</td><td>${champ('x', i, p.x)}</td><td>${champ('y', i, p.y)}</td>` +
+        `<td><button type="button" data-action="crete-supprimer" data-i="${i}">${t.supprimer}</button></td></tr>`,
+    )
+    .join('');
+  return (
+    `<div class="defile"><table><thead><tr><th class="n">${t.numero}</th><th>${t.abscisse}</th><th>${t.cote}</th><th></th></tr></thead>` +
+    `<tbody>${lignes}</tbody></table></div><p class="note">${notationHtml(t.actif)}</p>`
+  );
 }
 
 /**
