@@ -44,6 +44,17 @@ import {
   type Profil1g,
 } from 'sol-ec7';
 
+/** Un lit saisi : sa cote et la longueur de son armature (tableau des lits). */
+export interface LitSaisi {
+  /** Cote du lit au-dessus de la base (m), 0 < h < H. */
+  h: number;
+  /** Longueur de l'armature depuis le parement (m), > 0. */
+  L: number;
+}
+
+/** Ecart minimal entre deux lits (m). */
+const ECART_MIN_LITS = 0.05;
+
 export interface Geometrie {
   /** Hauteur du massif, de la base a la crete (m). */
   H: number;
@@ -60,6 +71,12 @@ export interface Geometrie {
   premierLit: number;
   /** Espacement vertical des lits, uniforme (m). */
   Sv: number;
+  /**
+   * Tableau des lits. Present, il prime sur `premierLit`, `Sv`, `L` et `Lcrete`, qui restent le
+   * generateur du tableau (`litsDepuisGenerateur`). La stabilite externe prend alors le massif
+   * de largeur egale a la longueur du lit le plus bas.
+   */
+  lits?: LitSaisi[];
 }
 
 export interface Remblai {
@@ -290,12 +307,16 @@ function verifierGeosynthetique(a: ArmatureGeosynthetique): void {
 function verifierSaisie(d: DonneesMur): void {
   const g = d.geometrie;
   strictementPositif(g.H, 'La hauteur H', 'm');
-  strictementPositif(g.L, 'La longueur L des armatures', 'm');
-  if (g.Lcrete !== undefined) strictementPositif(g.Lcrete, 'La longueur des armatures en crête', 'm');
-  strictementPositif(g.Sv, "L'espacement vertical Sv", 'm');
-  strictementPositif(g.premierLit, 'La hauteur du premier lit', 'm');
-  if (g.premierLit >= g.H) {
-    throw new Error(`La hauteur du premier lit (${g.premierLit} m) doit être inférieure à H (${g.H} m).`);
+  if (g.lits !== undefined) {
+    litsTries(g);
+  } else {
+    strictementPositif(g.L, 'La longueur L des armatures', 'm');
+    if (g.Lcrete !== undefined) strictementPositif(g.Lcrete, 'La longueur des armatures en crête', 'm');
+    strictementPositif(g.Sv, "L'espacement vertical Sv", 'm');
+    strictementPositif(g.premierLit, 'La hauteur du premier lit', 'm');
+    if (g.premierLit >= g.H) {
+      throw new Error(`La hauteur du premier lit (${g.premierLit} m) doit être inférieure à H (${g.H} m).`);
+    }
   }
   if (!(Number.isFinite(g.D) && g.D >= 0 && g.D < g.H)) {
     throw new Error(`L'encastrement D doit être positif ou nul et inférieur à H (${g.H} m) : valeur saisie ${g.D} m.`);
@@ -336,25 +357,35 @@ function verifierSaisie(d: DonneesMur): void {
 }
 
 /**
- * Longueur des armatures du lit a la hauteur h : L uniforme, ou interpolation lineaire de L (lit le
- * plus bas) a Lcrete (lit le plus haut).
+ * Tableau des lits verifie et trie par cote croissante. Refus (message en francais) : aucun lit,
+ * cote ou longueur illisible, cote hors de ]0 ; H[, longueur nulle ou negative, deux lits a moins
+ * de 0,05 m l'un de l'autre.
  */
-export function longueurLit(g: Geometrie, h: number): number {
-  if (g.Lcrete === undefined) return g.L;
-  const hs = positionsLits(g).map((l) => l.h);
-  const bas = hs[0];
-  const haut = hs[hs.length - 1];
-  if (!(haut > bas)) return g.L;
-  return g.L + ((g.Lcrete - g.L) * (h - bas)) / (haut - bas);
+function litsTries(g: Geometrie): LitSaisi[] {
+  const lits = g.lits ?? [];
+  if (lits.length === 0) throw new Error('Le tableau des lits est vide : saisir au moins un lit.');
+  lits.forEach((l, k) => {
+    const n = k + 1;
+    if (!(Number.isFinite(l.h) && l.h > 0 && l.h < g.H)) {
+      throw new Error(`La cote du lit ${n} (${fr(l.h)} m) doit être comprise strictement entre 0 et H (${fr(g.H)} m).`);
+    }
+    if (!(Number.isFinite(l.L) && l.L > 0)) {
+      throw new Error(`La longueur du lit ${n} (${fr(l.L)} m) doit être strictement positive.`);
+    }
+  });
+  const tries = [...lits].sort((u, v) => u.h - v.h);
+  for (let k = 1; k < tries.length; k++) {
+    if (tries[k].h - tries[k - 1].h < ECART_MIN_LITS - 1e-9) {
+      throw new Error(
+        `Deux lits sont à moins de ${fr(ECART_MIN_LITS)} m l'un de l'autre (h = ${fr(tries[k - 1].h, 3)} m et ${fr(tries[k].h, 3)} m).`,
+      );
+    }
+  }
+  return tries;
 }
 
-/**
- * Positions des lits : h_k = premierLit + k·Sv tant que h_k < H (PLAN.md, lits).
- * Hauteur d'influence : de la base (lit du bas) ou du milieu avec le lit inferieur,
- * jusqu'au milieu avec le lit superieur ou jusqu'a la crete (lit du haut). Les hauteurs
- * d'influence de tous les lits font H ; la demi-somme evite de compter deux fois un lit.
- */
-export function positionsLits(g: Geometrie): Lit[] {
+/** Cotes des lits du generateur : h_k = premierLit + k·Sv tant que h_k < H. */
+function hauteursGenerateur(g: Geometrie): number[] {
   strictementPositif(g.H, 'La hauteur H', 'm');
   strictementPositif(g.Sv, "L'espacement vertical Sv", 'm');
   strictementPositif(g.premierLit, 'La hauteur du premier lit', 'm');
@@ -364,6 +395,62 @@ export function positionsLits(g: Geometrie): Lit[] {
     if (h >= g.H - 1e-9) break;
     hs.push(h);
   }
+  return hs;
+}
+
+/** Longueur du generateur au lit h : L uniforme, ou lineaire de L (lit bas) a Lcrete (lit haut). */
+function longueurGenerateur(g: Geometrie, hs: number[], h: number): number {
+  if (g.Lcrete === undefined) return g.L;
+  const bas = hs[0];
+  const haut = hs[hs.length - 1];
+  if (!(haut > bas)) return g.L;
+  return g.L + ((g.Lcrete - g.L) * (h - bas)) / (haut - bas);
+}
+
+/** Les lits du generateur (premier lit, S_v, L, L_crete), exactement ceux du calcul sans tableau. */
+export function litsDepuisGenerateur(g: Geometrie): LitSaisi[] {
+  const hs = hauteursGenerateur(g);
+  return hs.map((h) => ({ h, L: longueurGenerateur(g, hs, h) }));
+}
+
+/**
+ * Largeur du massif de la stabilite externe : L, ou la longueur du lit le plus bas si un tableau
+ * des lits est saisi.
+ */
+export function largeurMassif(g: Geometrie): number {
+  return g.lits === undefined ? g.L : litsTries(g)[0].L;
+}
+
+/**
+ * Longueur des armatures du lit a la hauteur h : celle du tableau des lits s'il est saisi
+ * (interpolation lineaire entre deux lits pour une cote qui n'en est pas une) ; sinon L uniforme,
+ * ou interpolation lineaire de L (lit le plus bas) a Lcrete (lit le plus haut).
+ */
+export function longueurLit(g: Geometrie, h: number): number {
+  if (g.lits !== undefined) {
+    const t = litsTries(g);
+    const exact = t.find((l) => Math.abs(l.h - h) < 1e-9);
+    if (exact !== undefined) return exact.L;
+    if (h <= t[0].h) return t[0].L;
+    if (h >= t[t.length - 1].h) return t[t.length - 1].L;
+    const k = t.findIndex((l) => l.h > h);
+    const u = t[k - 1];
+    const v = t[k];
+    return u.L + ((v.L - u.L) * (h - u.h)) / (v.h - u.h);
+  }
+  if (g.Lcrete === undefined) return g.L;
+  return longueurGenerateur(g, hauteursGenerateur(g), h);
+}
+
+/**
+ * Positions des lits : le tableau des lits s'il est saisi, sinon h_k = premierLit + k·Sv tant
+ * que h_k < H (PLAN.md, lits). Hauteur d'influence : de la base (lit du bas) ou du milieu avec le
+ * lit inferieur, jusqu'au milieu avec le lit superieur ou jusqu'a la crete (lit du haut). Les
+ * hauteurs d'influence de tous les lits font H ; la demi-somme evite de compter deux fois un lit.
+ */
+export function positionsLits(g: Geometrie): Lit[] {
+  strictementPositif(g.H, 'La hauteur H', 'm');
+  const hs = g.lits === undefined ? hauteursGenerateur(g) : litsTries(g).map((l) => l.h);
   return hs.map((h, k) => {
     const bas = k === 0 ? 0 : (hs[k - 1] + h) / 2;
     const haut = k === hs.length - 1 ? g.H : (h + hs[k + 1]) / 2;
@@ -721,7 +808,8 @@ function poussees(d: DonneesMur, gammaPhi: number): { PG1: number; PG2: number; 
 
 /** Poids du massif renforce par metre, W0 = γr H L + qG L (surcharge permanente sur la crete). */
 function poidsMassif(d: DonneesMur): number {
-  return d.remblaiRenforce.gamma * d.geometrie.H * d.geometrie.L + d.qG * d.geometrie.L;
+  const L = largeurMassif(d.geometrie);
+  return d.remblaiRenforce.gamma * d.geometrie.H * L + d.qG * L;
 }
 
 /**
@@ -742,12 +830,13 @@ function qUltime(d: DonneesMur, c: ComboExterne, Bp: number, Hd: number, Vd: num
   const donnees = { Bp, Lp: null, T: Hd, cu, q };
   return d.generation === '1re'
     ? portanceNonDrainee1g(donnees).q_u
-    : portanceNonDrainee2g({ ...donnees, B: d.geometrie.L, Df: D }).q_u;
+    : portanceNonDrainee2g({ ...donnees, B: largeurMassif(d.geometrie), Df: D }).q_u;
 }
 
 /** Glissement et portance d'une combinaison (EN 1997-1, clauses 6.5.3 et 6.5.4 ; EN 1997-3, clauses 5). */
 function calculerExterne(d: DonneesMur, c: ComboExterne): ResultatExterne {
-  const { H, L } = d.geometrie;
+  const { H } = d.geometrie;
+  const L = largeurMassif(d.geometrie);
   const f = d.fondation;
   const { PG1, PG2, PQ } = poussees(d, c.gPhi);
   const W0 = poidsMassif(d);
@@ -799,7 +888,8 @@ function basculement(
   gGstb: number,
   gammaPhi: number,
 ): { nom: string; Mdst: number; Mstb: number; taux: number; conforme: boolean } {
-  const { H, L } = d.geometrie;
+  const { H } = d.geometrie;
+  const L = largeurMassif(d.geometrie);
   const { PG1, PG2, PQ } = poussees(d, gammaPhi);
   const Mdst = gGdst * (PG1 * (H / 3) + PG2 * (H / 2)) + gQdst * PQ * (H / 2);
   const Mstb = gGstb * poidsMassif(d) * (L / 2);
@@ -809,7 +899,8 @@ function basculement(
 
 /** Excentricite de la resultante, 2e generation seulement (EN 1997-3:2025, tableau 5.3). */
 function excentricite2g(d: DonneesMur): NonNullable<ResultatMur['excentricite']> {
-  const { H, L } = d.geometrie;
+  const { H } = d.geometrie;
+  const L = largeurMassif(d.geometrie);
   const { PG1, PG2, PQ } = poussees(d, 1);
   const W0 = poidsMassif(d);
   const eG = (PG1 * (H / 3) + PG2 * (H / 2)) / W0;
@@ -852,7 +943,8 @@ function jeuResistancesStabilite(d: DonneesMur, cb: CombinaisonStabilite): JeuRe
  * Tranches : nbTranches = 200 (50 tranches donnent un ecart de 0,6 % sur F).
  */
 function donneesBishop(d: DonneesMur, cb: CombinaisonStabilite): DonneesBishop {
-  const { H, L, D } = d.geometrie;
+  const { H, D } = d.geometrie;
+  const L = largeurMassif(d.geometrie);
   const rr = d.remblaiRenforce;
   const rb = d.remblaiRetenu;
   const f = d.fondation;
@@ -995,8 +1087,20 @@ export function verifierMur(d: DonneesMur): ResultatMur {
       alertes.add('La résultante sort de la base du massif (B\' ≤ 0) : portance non calculée, taux infini.');
     }
   }
-  if (Math.min(d.geometrie.L, d.geometrie.Lcrete ?? d.geometrie.L) < 0.7 * d.geometrie.H) {
+  const gm = d.geometrie;
+  const Lmin = gm.lits === undefined ? Math.min(gm.L, gm.Lcrete ?? gm.L) : Math.min(...gm.lits.map((l) => l.L));
+  if (Lmin < 0.7 * gm.H) {
     alertes.add('L < 0,7·H : en dessous de la longueur minimale usuelle (FHWA)');
+  }
+  if (gm.lits !== undefined) {
+    const tries = litsTries(gm);
+    for (const l of tries) {
+      if (l.L < tries[0].L - 1e-9) {
+        alertes.add(
+          `Le lit h = ${fr(l.h, 3)} m (L = ${fr(l.L)} m) est plus court que le lit le plus bas (L = ${fr(tries[0].L)} m) : la stabilité externe retient la largeur du lit le plus bas.`,
+        );
+      }
+    }
   }
 
   const stabilite = combinaisonsStabilite(d).map((cb) => stabiliteGenerale(d, cb));

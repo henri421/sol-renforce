@@ -26,6 +26,7 @@ export const CLASSEUR_EN: Record<string, string> = {
   'Longueur des armatures': 'Reinforcement length',
   'Longueur des armatures en crête': 'Reinforcement length at the top',
   'Encastrement, terrain devant le parement': 'Embedment, ground in front of the facing',
+  'Largeur du massif, longueur du lit le plus bas': 'Width of the block, length of the lowest layer',
   'Hauteur du premier lit': 'Height of the first layer',
   'Espacement vertical des lits': 'Vertical spacing of the layers',
   'Cercle imposé, abscisse du centre': 'Imposed circle, centre abscissa',

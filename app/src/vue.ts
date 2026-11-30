@@ -115,14 +115,23 @@ export function entreesParSection(calcul: Calcul): EntreesParSection {
   const g = d.geometrie;
   const m = (v: number): string => `${aff(v, 3)} m`;
 
-  const geometrie: LigneResultat[] = [
-    ligne(SY.H, e.hauteur, m(g.H)),
-    ligne(SY.L, e.longueur, m(g.L)),
-    ...(g.Lcrete === undefined ? [] : [ligne(SY.Lcrete, e.longueurCrete, m(g.Lcrete))]),
-    ligne(SY.D, e.encastrement, m(g.D)),
-    ligne(SY.premierLit, e.premierLit, m(g.premierLit)),
-    ligne(SY.Sv, e.espacement, m(g.Sv)),
-  ];
+  const tries = g.lits === undefined ? null : [...g.lits].sort((u, v) => u.h - v.h);
+  const geometrie: LigneResultat[] =
+    tries === null
+      ? [
+          ligne(SY.H, e.hauteur, m(g.H)),
+          ligne(SY.L, e.longueur, m(g.L)),
+          ...(g.Lcrete === undefined ? [] : [ligne(SY.Lcrete, e.longueurCrete, m(g.Lcrete))]),
+          ligne(SY.D, e.encastrement, m(g.D)),
+          ligne(SY.premierLit, e.premierLit, m(g.premierLit)),
+          ligne(SY.Sv, e.espacement, m(g.Sv)),
+        ]
+      : [
+          ligne(SY.H, e.hauteur, m(g.H)),
+          ligne(SY.L, e.largeurMassif, m(tries[0]?.L ?? g.L)),
+          ligne(SY.D, e.encastrement, m(g.D)),
+          ...tries.map((l, k) => ligne(`L_${k + 1}`, e.lit(k + 1), e.litValeur(aff(l.h, 3), aff(l.L, 3)))),
+        ];
   if (d.cercle !== null) {
     geometrie.push(ligne(SY.cercle, e.cercleImpose, textes().vue.cercle(aff(d.cercle.xc, 2), aff(d.cercle.yc, 2), aff(d.cercle.R, 2))));
   }
@@ -495,4 +504,26 @@ export function litsHtml(r: Resultat, combinaison: string): string {
 
 export function messageDErreur(e: unknown): string {
   return phrase(e instanceof Error ? e.message : String(e));
+}
+
+/**
+ * Tableau des lits saisis, editable : une ligne par lit (cote, longueur, bouton de suppression).
+ * Les champs portent `data-lit-champ` et `data-lit-i` ; absent ou vide, seule la consigne s'affiche.
+ */
+export function litsSaisisHtml(lits: readonly { h: string; L: string }[] | undefined): string {
+  const t = textes().litsSaisis;
+  if (lits === undefined || lits.length === 0) return `<p class="note">${notationHtml(t.vide)}</p>`;
+  const champ = (c: 'h' | 'L', i: number, v: string): string =>
+    `<input type="text" inputmode="decimal" data-lit-champ="${c}" data-lit-i="${i}" value="${echapper(v)}" />`;
+  const lignes = lits
+    .map(
+      (l, i) =>
+        `<tr data-lit-saisi><td class="n">${i + 1}</td><td>${champ('h', i, l.h)}</td><td>${champ('L', i, l.L)}</td>` +
+        `<td><button type="button" data-action="lits-supprimer" data-i="${i}">${t.supprimer}</button></td></tr>`,
+    )
+    .join('');
+  return (
+    `<div class="defile"><table><thead><tr><th class="n">${t.numero}</th><th>${t.cote}</th><th>${t.longueur}</th><th></th></tr></thead>` +
+    `<tbody>${lignes}</tbody></table></div><p class="note">${notationHtml(t.actif)}</p>`
+  );
 }

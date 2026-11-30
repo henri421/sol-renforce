@@ -10,10 +10,16 @@ import { profilLu1g } from './annexe';
 import { lireNombre, nombreAffiche } from 'aedificium-ui';
 import type { Approche, Approche2e, ClasseConsequences, Risque } from 'sol-ec7';
 import { facteursGlobaux, type FacteurGlobal, type SeuilsGlobaux } from '../../src/global';
-import { defautsGraviteCoherente, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
+import { defautsGraviteCoherente, litsDepuisGenerateur, verifierMur, type DonneesMur, type ResultatMur } from '../../src/mur';
 import { textes } from './textes';
 
 export type Generation = '1re' | '2e';
+
+/** Un lit du tableau saisi : cote et longueur, en texte (virgule decimale acceptee). */
+export interface LitTexte {
+  h: string;
+  L: string;
+}
 
 /** Une seule saisie : tout est du texte (virgule decimale acceptee), sauf les choix. */
 export interface Saisie {
@@ -37,6 +43,11 @@ export interface Saisie {
   D: string;
   premierLit: string;
   Sv: string;
+  /**
+   * Tableau des lits (cote et longueur de chacun). Absent ou vide : les quatre champs ci-dessus
+   * (premier lit, S_v, L, L_crete) donnent les lits ; present, il prime sur eux.
+   */
+  lits?: LitTexte[];
   /** Remblai renforce et remblai retenu. */
   gammaR: string;
   phiR: string;
@@ -214,6 +225,14 @@ export function lireSaisie(s: Saisie): Lecture {
       D: nb(s.D, c.D),
       premierLit: nb(s.premierLit, c.premierLit),
       Sv: nb(s.Sv, c.Sv),
+      ...(s.lits === undefined || s.lits.length === 0
+        ? {}
+        : {
+            lits: s.lits.map((l, k) => ({
+              h: nb(l.h, textes().refus.litCote(k + 1)),
+              L: nb(l.L, textes().refus.litLongueur(k + 1)),
+            })),
+          }),
     };
     const remblaiRenforce = { gamma: nb(s.gammaR, c.gammaR), phiDeg: angle(s.phiR, c.phiR) };
     const remblaiRetenu = { gamma: nb(s.gammaB, c.gammaB), phiDeg: angle(s.phiB, c.phiB) };
@@ -332,6 +351,38 @@ export function defautsFhwa(phiR: string): DefautsFhwa | null {
   };
 }
 
+/**
+ * Les lits du generateur (H, L, L_crete, premier lit, S_v saisis), en texte, pour remplir le
+ * tableau des lits ; refuse en nommant le premier champ illisible.
+ */
+export function genererLits(s: Saisie): { ok: true; lits: LitTexte[] } | { ok: false; message: string } {
+  try {
+    const c = textes().refus.champs;
+    const lits = litsDepuisGenerateur({
+      H: nb(s.H, c.H),
+      L: nb(s.L, c.L),
+      ...(s.Lcrete.trim() === '' ? {} : { Lcrete: nb(s.Lcrete, c.Lcrete) }),
+      D: 0,
+      premierLit: nb(s.premierLit, c.premierLit),
+      Sv: nb(s.Sv, c.Sv),
+    });
+    return { ok: true, lits: lits.map((l) => ({ h: nombreAffiche(l.h, 6), L: nombreAffiche(l.L, 6) })) };
+  } catch (e) {
+    if (e instanceof Refus) return { ok: false, message: e.message };
+    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Un lit de plus au-dessus du dernier : 0,5 m plus haut (vide si le massif est atteint), meme longueur. */
+export function litAjoute(lits: readonly LitTexte[], hauteur: string): LitTexte {
+  const dernier = lits[lits.length - 1];
+  if (dernier === undefined) return { h: '', L: '' };
+  const h = lireNombre(dernier.h);
+  const H = lireNombre(hauteur);
+  const suite = h === null ? null : h + 0.5;
+  return { h: suite !== null && H !== null && suite < H ? nombreAffiche(suite, 6) : '', L: dernier.L };
+}
+
 export function serialiser(s: Saisie): string {
   return JSON.stringify({ format: FORMAT, ...s }, null, 2);
 }
@@ -342,6 +393,16 @@ function texteOu(valeur: unknown, defaut: string): string {
 
 function boolOu(valeur: unknown, defaut: boolean): boolean {
   return typeof valeur === 'boolean' ? valeur : defaut;
+}
+
+/** Tableau des lits d'un fichier : absent dans un ancien fichier ; une ligne illisible est ignoree. */
+function litsRelus(valeur: unknown): { lits?: LitTexte[] } {
+  if (!Array.isArray(valeur)) return {};
+  const lits = valeur.flatMap((x): LitTexte[] => {
+    const l = x as { h?: unknown; L?: unknown } | null;
+    return l !== null && typeof l === 'object' && typeof l.h === 'string' && typeof l.L === 'string' ? [{ h: l.h, L: l.L }] : [];
+  });
+  return lits.length === 0 ? {} : { lits };
 }
 
 function choixOu<T extends string>(valeur: unknown, autorisees: readonly T[], defaut: T): T {
@@ -371,6 +432,7 @@ export function relire(contenu: string): Saisie {
     D: texteOu(brut.D, d.D),
     premierLit: texteOu(brut.premierLit, d.premierLit),
     Sv: texteOu(brut.Sv, d.Sv),
+    ...litsRelus(brut.lits),
     gammaR: texteOu(brut.gammaR, d.gammaR),
     phiR: texteOu(brut.phiR, d.phiR),
     gammaB: texteOu(brut.gammaB, d.gammaB),

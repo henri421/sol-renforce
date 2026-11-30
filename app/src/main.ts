@@ -21,13 +21,13 @@ import {
   avertissement2eGeneration,
   avertissementAnnexeLu,
 } from 'aedificium-ui';
-import { defautsFhwa, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
+import { defautsFhwa, genererLits, litAjoute, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
 import { coupe, vueGouvernante, vuesDisponibles } from './dessin';
 import { classeurDuCalcul, fichierExcel, TYPE_XLSX } from './excel';
 import { STYLES_TRACE } from './export';
 import { noteDuCalcul } from './note';
 import { textes } from './textes';
-import { blocEntrees, blocsResultat, litsHtml, messageDErreur, verdictsHtml, voletsHtml } from './vue';
+import { blocEntrees, blocsResultat, litsHtml, litsSaisisHtml, messageDErreur, verdictsHtml, voletsHtml } from './vue';
 import './style.css';
 
 // La langue d'abord : tout rendu la lit (`index.html` ou `en/index.html`).
@@ -50,6 +50,7 @@ const zones = {
   verdicts: exige<HTMLElement>('[data-role="verdicts"]'),
   volets: exige<HTMLElement>('[data-role="volets"]'),
   lits: exige<HTMLElement>('[data-role="lits"]'),
+  litsSaisis: exige<HTMLElement>('[data-role="lits-saisis"]'),
 };
 const champProjet = exige<HTMLInputElement>('[data-role="projet"]');
 const champElement = exige<HTMLInputElement>('[data-role="element"]');
@@ -115,7 +116,13 @@ function ecrireSaisie(): void {
     if (e instanceof HTMLInputElement && e.type === 'checkbox') e.checked = v === true;
     else e.value = cle === 'galvanise' ? (v === true ? 'oui' : 'non') : String(v);
   }
+  rendreLitsSaisis();
   ajusterAffichage();
+}
+
+/** Le tableau des lits saisis se redessine aux changements de structure, pas a chaque frappe. */
+function rendreLitsSaisis(): void {
+  zones.litsSaisis.innerHTML = litsSaisisHtml(saisie.lits);
 }
 
 function montrerErreur(message: string | null): void {
@@ -273,7 +280,20 @@ function lireEdition(cible: EventTarget | null): void {
   recalculer();
 }
 
-formulaire.addEventListener('input', (evenement) => lireEdition(evenement.target));
+/** Une saisie dans le tableau des lits : la cote ou la longueur du lit va dans la saisie. */
+function lireEditionLit(cible: EventTarget | null): boolean {
+  if (!(cible instanceof HTMLInputElement)) return false;
+  const c = cible.dataset.litChamp;
+  const i = Number(cible.dataset.litI);
+  if ((c !== 'h' && c !== 'L') || saisie.lits === undefined || saisie.lits[i] === undefined) return false;
+  saisie.lits[i][c] = cible.value;
+  recalculer();
+  return true;
+}
+
+formulaire.addEventListener('input', (evenement) => {
+  if (!lireEditionLit(evenement.target)) lireEdition(evenement.target);
+});
 
 for (const option of document.querySelectorAll<HTMLInputElement>('[data-option]')) {
   option.addEventListener('input', () => renduDessin());
@@ -332,6 +352,31 @@ document.addEventListener('click', (evenement) => {
     if (valeurs === null) return montrerErreur(textes().page.defautsIllisibles);
     Object.assign(saisie, valeurs);
     ecrireSaisie();
+    return recalculer();
+  }
+  if (action === 'lits-generer') {
+    const g = genererLits(saisie);
+    if (!g.ok) return montrerErreur(g.message);
+    saisie.lits = g.lits;
+    rendreLitsSaisis();
+    return recalculer();
+  }
+  if (action === 'lits-ajouter') {
+    const lits = saisie.lits ?? [];
+    saisie.lits = [...lits, litAjoute(lits, saisie.H)];
+    rendreLitsSaisis();
+    return recalculer();
+  }
+  if (action === 'lits-supprimer') {
+    const i = Number(d.i);
+    saisie.lits = (saisie.lits ?? []).filter((_l, k) => k !== i);
+    if (saisie.lits.length === 0) delete saisie.lits;
+    rendreLitsSaisis();
+    return recalculer();
+  }
+  if (action === 'lits-revenir') {
+    delete saisie.lits;
+    rendreLitsSaisis();
     return recalculer();
   }
   if (action === 'enregistrer') {

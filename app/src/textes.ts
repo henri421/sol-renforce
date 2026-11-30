@@ -25,6 +25,8 @@ const FR = {
     diviseurVide: (champ: string) => `${champ} : diviseur à saisir, la norme n’en donne pas.`,
     seuilGlobal: (champ: string, brut: string) => `${champ} : coefficient global strictement positif attendu, « ${brut} » saisi.`,
     format: (recu: string, attendu: string) => `Fichier non reconnu : le champ format vaut « ${recu} », « ${attendu} » attendu.`,
+    litCote: (n: number) => `cote du lit ${n} (m)`,
+    litLongueur: (n: number) => `longueur du lit ${n} (m)`,
     /** Libelles des champs de la saisie, tels qu'ils apparaissent dans les refus. */
     champs: {
       H: 'hauteur du massif H (m)',
@@ -72,6 +74,15 @@ const FR = {
     },
   },
   /** Page : messages de cablage (main.ts). */
+  /** Tableau des lits saisis (formulaire). */
+  litsSaisis: {
+    numero: 'Lit',
+    cote: 'Cote h (m)',
+    longueur: 'Longueur L (m)',
+    supprimer: 'Supprimer',
+    vide: 'Aucun tableau : les lits viennent du premier lit, de S_v et de L ci-dessus. « Générer depuis l’espacement » remplit le tableau, que l’on peut ensuite modifier lit par lit.',
+    actif: 'Le tableau prime sur le premier lit, S_v, L et la longueur en crête.',
+  },
   page: {
     elementAbsent: (selecteur: string) => `Élément absent de la page : ${selecteur}`,
     defautsIllisibles: 'Valeurs FHWA non remplies : saisir d’abord φ’k du remblai renforcé, entre 0 et 90 degrés.',
@@ -128,6 +139,9 @@ const FR = {
     premierLit: 'Hauteur du premier lit',
     espacement: 'Espacement vertical des lits',
     cercleImpose: 'Cercle imposé, centre et rayon',
+    largeurMassif: 'Largeur du massif (longueur du lit le plus bas)',
+    lit: (k: number) => `Lit ${k}, cote et longueur`,
+    litValeur: (h: string, L: string) => `h = ${h} m ; L = ${L} m`,
     remblaiRenforce: 'Remblai renforcé',
     remblaiRetenu: 'Remblai retenu',
     fondation: 'Sol de fondation',
@@ -250,6 +264,7 @@ const FR = {
       'Surcharges uniformes sur toute la crête ; la variable n’entre pas dans les résistances (arrachement, glissement).',
       'Stabilité générale : Bishop simplifié, 200 tranches ; le terrain devant le parement est compté en remblai retenu ; la recherche ne garde que les cercles qui sortent au pied ou devant.',
     ],
+    hypotheseLits: 'Tableau des lits saisi : hauteur d’influence d’un lit = demi-distance aux lits voisins (de la base au premier lit, du dernier lit à la crête : la demi-distance au seul voisin) ; stabilité externe sur le massif de largeur égale à la longueur du lit le plus bas.',
     tractions: {
       acier: 'Feuillards d’acier : gravité cohérente (F.3.2), ligne des tractions maximales bilinéaire (0,3·H), profil K/Ka saisi.',
       geosynthetique: 'Géosynthétique : coin de Rankine (F.3.3), ligne des tractions maximales à 45° − φ/2.',
@@ -286,6 +301,8 @@ const EN: Textes = {
     diviseurVide: (champ: string) => `${champ}: divisor to enter, the standard gives none.`,
     seuilGlobal: (champ: string, brut: string) => `${champ}: strictly positive global factor expected, got “${brut}”.`,
     format: (recu: string, attendu: string) => `Unknown file: the format field is “${recu}”, expected “${attendu}”.`,
+    litCote: (n: number) => `height of layer ${n} (m)`,
+    litLongueur: (n: number) => `length of layer ${n} (m)`,
     champs: {
       H: 'height of the block H (m)',
       L: 'reinforcement length L (m)',
@@ -330,6 +347,15 @@ const EN: Textes = {
       FminPortance: 'required F, bearing',
       FminStabilite: 'required F, overall stability',
     },
+  },
+  /** Table of layers entered (form). */
+  litsSaisis: {
+    numero: 'Layer',
+    cote: 'Height h (m)',
+    longueur: 'Length L (m)',
+    supprimer: 'Delete',
+    vide: 'No table: the layers come from the first layer, S_v and L above. “Generate from the spacing” fills the table, which can then be edited layer by layer.',
+    actif: 'The table overrides the first layer, S_v, L and the crest length.',
   },
   page: {
     elementAbsent: (selecteur: string) => `Element missing from the page: ${selecteur}`,
@@ -385,6 +411,9 @@ const EN: Textes = {
     premierLit: 'Height of the first layer',
     espacement: 'Vertical spacing of the layers',
     cercleImpose: 'Imposed circle, centre and radius',
+    largeurMassif: 'Width of the block (length of the lowest layer)',
+    lit: (k: number) => `Layer ${k}, height and length`,
+    litValeur: (h: string, L: string) => `h = ${h} m; L = ${L} m`,
     remblaiRenforce: 'Reinforced fill',
     remblaiRetenu: 'Retained fill',
     fondation: 'Foundation soil',
@@ -504,6 +533,7 @@ const EN: Textes = {
       'Uniform surcharges over the whole crest; the variable one is not counted in the resistances (pull-out, sliding).',
       'Overall stability: simplified Bishop, 200 slices; the ground in front of the face is counted as retained fill; the search keeps only circles exiting at or in front of the toe.',
     ],
+    hypotheseLits: 'Table of layers entered: influence height of a layer = half the distance to its neighbours (from the base to the first layer and from the last layer to the crest, half the distance to the single neighbour); external stability on a block of width equal to the length of the lowest layer.',
     tractions: {
       acier: 'Steel strips: coherent gravity (F.3.2), bilinear line of maximum tension (0.3·H), K/Ka profile as entered.',
       geosynthetique: 'Geosynthetic: Rankine wedge (F.3.3), line of maximum tension at 45° − φ/2.',
@@ -753,6 +783,34 @@ const REGLES: [RegExp, (_m: string, ...g: string[]) => string][] = [
   [
     /^Bishop ne converge pas en (\d+) itérations$/,
     (_m: string, n: string) => `Bishop does not converge in ${n} iterations`,
+  ],
+
+  // Tableau des lits.
+  [/^Lit (d+), cote$/, (_m: string, n: string) => `Layer ${n}, height`],
+  [/^Lit (d+), longueur$/, (_m: string, n: string) => `Layer ${n}, length`],
+  [/^Lit (d+), cote et longueur$/, (_m: string, n: string) => `Layer ${n}, height and length`],
+  [
+    /^Le tableau des lits est vide : saisir au moins un lit\.$/,
+    () => 'The table of layers is empty: enter at least one layer.',
+  ],
+  [
+    /^La cote du lit (\d+) \((.+) m\) doit être comprise strictement entre 0 et H \((.+) m\)\.$/,
+    (_m: string, n: string, h: string, H: string) =>
+      `The height of layer ${n} (${nombreEn(h)} m) must lie strictly between 0 and H (${nombreEn(H)} m).`,
+  ],
+  [
+    /^La longueur du lit (\d+) \((.+) m\) doit être strictement positive\.$/,
+    (_m: string, n: string, L: string) => `The length of layer ${n} (${nombreEn(L)} m) must be strictly positive.`,
+  ],
+  [
+    /^Deux lits sont à moins de (.+) m l'un de l'autre \(h = (.+) m et (.+) m\)\.$/,
+    (_m: string, e: string, a: string, b: string) =>
+      `Two layers are less than ${nombreEn(e)} m apart (h = ${nombreEn(a)} m and ${nombreEn(b)} m).`,
+  ],
+  [
+    /^Le lit h = (.+) m \(L = (.+) m\) est plus court que le lit le plus bas \(L = (.+) m\) : la stabilité externe retient la largeur du lit le plus bas\.$/,
+    (_m: string, h: string, L: string, Lb: string) =>
+      `The layer at h = ${nombreEn(h)} m (L = ${nombreEn(L)} m) is shorter than the lowest layer (L = ${nombreEn(Lb)} m): external stability takes the width of the lowest layer.`,
   ],
 
   // Alertes parametrees.

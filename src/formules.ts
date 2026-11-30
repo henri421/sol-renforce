@@ -112,14 +112,29 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
   const a = d.armature;
 
   // --- Donnees ----------------------------------------------------------------------------
-  const geometrie: LigneDonneeXlsx[] = [
-    donnee('Hauteur du massif', 'H', 'H', g.H, 'm'),
-    donnee('Longueur des armatures', 'L', 'L', g.L, 'm'),
-    ...(g.Lcrete === undefined ? [] : [donnee('Longueur des armatures en crête', 'L_crête', 'L_crete', g.Lcrete, 'm')]),
-    donnee('Encastrement, terrain devant le parement', 'D', 'D', g.D, 'm'),
-    donnee('Hauteur du premier lit', 'h_1', 'h_1', g.premierLit, 'm'),
-    donnee('Espacement vertical des lits', 'S_v', 'S_v', g.Sv, 'm'),
-  ];
+  // Tableau des lits saisi : la largeur du massif est la longueur du lit le plus bas (premier lit
+  // des resultats, tries par cote croissante) ; le tableau remplace le generateur dans les donnees.
+  const litsDuTableau = g.lits === undefined ? null : (r.interne[0]?.lits ?? []);
+  const largeur = litsDuTableau === null ? g.L : (litsDuTableau[0]?.L ?? g.L);
+  const geometrie: LigneDonneeXlsx[] =
+    litsDuTableau === null
+      ? [
+          donnee('Hauteur du massif', 'H', 'H', g.H, 'm'),
+          donnee('Longueur des armatures', 'L', 'L', g.L, 'm'),
+          ...(g.Lcrete === undefined ? [] : [donnee('Longueur des armatures en crête', 'L_crête', 'L_crete', g.Lcrete, 'm')]),
+          donnee('Encastrement, terrain devant le parement', 'D', 'D', g.D, 'm'),
+          donnee('Hauteur du premier lit', 'h_1', 'h_1', g.premierLit, 'm'),
+          donnee('Espacement vertical des lits', 'S_v', 'S_v', g.Sv, 'm'),
+        ]
+      : [
+          donnee('Hauteur du massif', 'H', 'H', g.H, 'm'),
+          donnee('Largeur du massif, longueur du lit le plus bas', 'L', 'L', largeur, 'm'),
+          donnee('Encastrement, terrain devant le parement', 'D', 'D', g.D, 'm'),
+          ...litsDuTableau.flatMap((l, k) => [
+            donnee(`Lit ${k + 1}, cote`, `h_${k + 1}`, `hlit_${k + 1}`, l.h, 'm', 3),
+            donnee(`Lit ${k + 1}, longueur`, `L_${k + 1}`, `Llit_${k + 1}`, l.L, 'm', 3),
+          ]),
+        ];
   if (d.cercle !== null) {
     geometrie.push(
       donnee('Cercle imposé, abscisse du centre', 'x_c', 'xc_circ', d.cercle.xc, 'm', 2),
@@ -390,7 +405,7 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
         sollicitation: 'L',
         resistance: `Bp${sfx}`,
         unite: 'm',
-        valeurSollicitation: g.L,
+        valeurSollicitation: largeur,
         valeurResistance: po.Bp,
         decimales: 3,
         clause: cl.portance,
@@ -425,7 +440,7 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
     const PG1 = 0.5 * Kab * d.remblaiRetenu.gamma * g.H * g.H;
     const PG2 = Kab * d.qG * g.H;
     const PQ = Kab * d.qQ * g.H;
-    const W0 = d.remblaiRenforce.gamma * g.H * g.L + d.qG * g.L;
+    const W0 = d.remblaiRenforce.gamma * g.H * largeur + d.qG * largeur;
     calcul.push({
       titre: 'Excentricité',
       lignes: [
@@ -446,7 +461,7 @@ export function classeurMur(d: DonneesMur, r: ResultatMur, cartouche: CartoucheX
       resistance: sousG ? 'L/6' : 'L/3',
       unite: 'm',
       valeurSollicitation: sousG ? x.eG : x.eGQ,
-      valeurResistance: sousG ? g.L / 6 : g.L / 3,
+      valeurResistance: sousG ? largeur / 6 : largeur / 3,
       clause: cl.excentricite,
     });
   }

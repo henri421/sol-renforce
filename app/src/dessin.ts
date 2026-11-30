@@ -8,7 +8,7 @@
  */
 
 import { echapper, nombreAffiche, notationSvg } from 'aedificium-ui';
-import { longueurActive, longueurLit } from '../../src/mur';
+import { largeurMassif, longueurActive, longueurLit } from '../../src/mur';
 import type { Calcul, Resultat } from './form';
 import { ponctuer, textes } from './textes';
 
@@ -63,7 +63,8 @@ export function vueGouvernante(r: Resultat): string {
 
 export function coupe(calcul: Calcul, r: Resultat, vue: string, options: OptionsCoupe): string {
   const d = calcul.donnees;
-  const { H, L, D } = d.geometrie;
+  const { H, D } = d.geometrie;
+  const L = largeurMassif(d.geometrie);
   const T = textes();
   const stab: Stab | undefined = r.stabilite.find((s) => s.nom === vue);
   if (!stab) throw new Error(`vue inconnue : ${vue}`);
@@ -88,12 +89,13 @@ export function coupe(calcul: Calcul, r: Resultat, vue: string, options: Options
 
   // Le terrain et la fondation dessines contiennent l'arc entier.
   const xg = Math.min(-debord, xa - 0.15 * debord);
-  const xd = Math.max(L + debord, xb + 0.15 * debord);
+  const Lmax = Math.max(L, ...r.lits.map((lit) => longueurLit(d.geometrie, lit.h)));
+  const xd = Math.max(Lmax + debord, xb + 0.15 * debord);
   // Epaisseur dessinee du sol de fondation, sous la base du massif (m), jusque sous le cercle.
   const profF = Math.max(0.5, 0.2 * H, cercle.R - cercle.yc + 0.1 * H);
 
   // Cadre : tout ce qui est dessine, centre du cercle compris. Il ne depend pas des options.
-  const xs = [xg, 0, L, xd, xa, xb, cercle.xc];
+  const xs = [xg, 0, L, Lmax, xd, xa, xb, cercle.xc];
   const ys = [0, D, H, -profF, ya, yb, cercle.yc];
   const xmin = Math.min(...xs);
   const xmax = Math.max(...xs);
