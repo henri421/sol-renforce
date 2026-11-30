@@ -10,6 +10,7 @@ import {
   rechercherCercleCritique,
   type CombinaisonStabilite,
   type DonneesBishop,
+  type FonctionInterTranches,
   type MethodeStabilite,
   type ResultatCercle,
   type SurfacePolyligne,
@@ -72,11 +73,17 @@ function verifierFruitPente(g: Geometrie): void {
 }
 
 /** Donnees de Bishop avec les lits comme renforts generaux (au lieu de renforts). */
-function donneesPente(d: DonneesMur, cb: CombinaisonStabilite, methode: MethodeStabilite | undefined): DonneesBishop {
+function donneesPente(
+  d: DonneesMur,
+  cb: CombinaisonStabilite,
+  methode: MethodeStabilite | undefined,
+  fonction: FonctionInterTranches | undefined,
+): DonneesBishop {
   const { renforts, ...reste } = donneesBishop(d, cb);
   return {
     ...reste,
     methode,
+    ...(fonction === undefined ? {} : { fonction }),
     renfortsGeneraux: (renforts ?? []).map((r) => ({
       type: 'geosynthetique' as const,
       x0: r.x0,
@@ -136,14 +143,15 @@ function blocPente(d: DonneesMur, donnees: DonneesBishop, cb: CombinaisonStabili
   return { nom: cb.nom, F: c.F, taux: c.taux, conforme: c.taux <= 1, resultat: c, surface: r.surface };
 }
 
-export function verifierPente(d: DonneesMur, options: { methode?: MethodeStabilite } = {}): ResultatPente {
+/** Options : methode (Bishop par defaut) ; fonction f(x) de Morgenstern-Price seulement (defaut demi-sinus). */
+export function verifierPente(d: DonneesMur, options: { methode?: MethodeStabilite; fonction?: FonctionInterTranches } = {}): ResultatPente {
   verifierFruitPente(d.geometrie);
   // Validation commune, sans le controle du fruit de verifierMur.
   verifierSaisie({ ...d, geometrie: { ...d.geometrie, fruit: undefined } });
 
   const methode: MethodeStabilite = options.methode ?? 'bishop';
   const combos = combinaisonsStabilite(d).map((cb) => {
-    const donnees = donneesPente(d, cb, methode);
+    const donnees = donneesPente(d, cb, methode, options.fonction);
     return { cb, donnees, cercle: cerclePente(d, donnees, cb), bloc: blocPente(d, donnees, cb, options.methode) };
   });
 

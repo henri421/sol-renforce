@@ -20,8 +20,24 @@ export type Generation = '1re' | '2e';
 export type Ouvrage = 'mur' | 'pente';
 
 /** Methode de stabilite generale de la pente : Bishop (cercles), Spencer ou Janbu (blocs). */
-export type ChoixMethodePente = 'bishop' | 'spencer' | 'janbu';
-export const CHOIX_METHODE_PENTE: readonly ChoixMethodePente[] = ['bishop', 'spencer', 'janbu'];
+export type ChoixMethodePente = 'bishop' | 'spencer' | 'janbu' | 'mp-constante' | 'mp-demi-sinus';
+export const CHOIX_METHODE_PENTE: readonly ChoixMethodePente[] = ['bishop', 'spencer', 'janbu', 'mp-constante', 'mp-demi-sinus'];
+
+/** Methode et fonction f(x) du noyau de pente pour un choix ; Bishop ne passe rien. */
+export function methodePente(c: ChoixMethodePente): { methode?: MethodeStabilite; fonction?: 'constante' | 'demi-sinus' } {
+  switch (c) {
+    case 'spencer':
+      return { methode: 'spencer' };
+    case 'janbu':
+      return { methode: 'janbu' };
+    case 'mp-constante':
+      return { methode: 'morgenstern-price', fonction: 'constante' };
+    case 'mp-demi-sinus':
+      return { methode: 'morgenstern-price', fonction: 'demi-sinus' };
+    default:
+      return {};
+  }
+}
 
 /** Un lit du tableau saisi : cote et longueur, en texte (virgule decimale acceptee). */
 export interface LitTexte {
@@ -128,9 +144,12 @@ export interface Calcul {
   /** Seuils de la methode classique ; null si elle est desactivee. */
   global: SeuilsGlobaux | null;
   ouvrage: Ouvrage;
-  /** Methode de stabilite de la pente ; absente pour un mur. */
-  methode?: MethodeStabilite;
+  /** Choix de methode de la pente ; absent pour un mur. */
+  methode?: ChoixMethodePente;
 }
+
+/** Verification de l'ouvrage : le noyau du mur, ou celui de la pente. */
+export type ResultatOuvrage = { ouvrage: 'mur'; mur: Resultat } | { ouvrage: 'pente'; pente: ResultatPente; methode: ChoixMethodePente };
 
 export type Lecture = { ok: true; calcul: Calcul } | { ok: false; message: string };
 
@@ -374,7 +393,15 @@ export function verifierPenteSaisie(calcul: Calcul): ResultatPente {
   if (calcul.ouvrage !== 'pente') {
     throw new Error(textes().refus.pasUnePente);
   }
-  return verifierPente(calcul.donnees, { methode: calcul.methode ?? 'bishop' });
+  return verifierPente(calcul.donnees, methodePente(calcul.methode ?? 'bishop'));
+}
+
+/** Verification de l'ouvrage du calcul : le noyau du mur, ou celui de la pente. */
+export function verifierOuvrage(calcul: Calcul): ResultatOuvrage {
+  if (calcul.ouvrage === 'pente') {
+    return { ouvrage: 'pente', pente: verifierPenteSaisie(calcul), methode: calcul.methode ?? 'bishop' };
+  }
+  return { ouvrage: 'mur', mur: verifier(calcul) };
 }
 
 /**

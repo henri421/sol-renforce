@@ -21,7 +21,10 @@ import {
   avertissement2eGeneration,
   avertissementAnnexeLu,
 } from 'aedificium-ui';
-import { defautsFhwa, genererCrete, genererLits, pointCreteAjoute, litAjoute, lireSaisie, relire, saisieParDefaut, serialiser, verifier, type Calcul, type Resultat, type Saisie } from './form';
+import { defautsFhwa, genererCrete, genererLits, pointCreteAjoute, litAjoute, lireSaisie, relire, saisieParDefaut, serialiser, verifier, verifierPenteSaisie, type Calcul, type Resultat, type ResultatOuvrage, type Saisie } from './form';
+import type { ResultatPente } from '../../src/pente';
+import { coupePente } from './dessin-pente';
+import { blocsPente, classeurPente, notePente, pentesHtml, vuePente } from './pente-app';
 import { coupe, vueGouvernante, vuesDisponibles } from './dessin';
 import { classeurDuCalcul, fichierExcel, TYPE_XLSX } from './excel';
 import { STYLES_TRACE } from './export';
@@ -100,6 +103,8 @@ interface Dernier {
   resultat: Resultat;
 }
 let dernier: Dernier | null = null;
+/** Resultat de la pente renforcee, quand l'ouvrage est une pente (le mur est alors `dernier` = null). */
+let dernierPente: { calcul: Calcul; pente: ResultatPente } | null = null;
 /** Vue du dessin : le nom d'une combinaison de stabilite generale. */
 let vue: string | null = null;
 /** Combinaison interne dont le tableau des lits est affiche. */
@@ -199,16 +204,47 @@ function optionsDessin(): { cotes: boolean; tractions: boolean } {
   };
 }
 
+function boutonsVues(vues: string[]): string {
+  return vues.map((v) => `<button type="button" data-vue="${echapper(v)}" aria-pressed="${v === vue}">${notationHtml(v)}</button>`).join('');
+}
+
 function dessinerVues(): void {
+  if (dernierPente !== null) {
+    const noms = dernierPente.pente.cercles.map((c) => c.nom);
+    if (vue === null || !noms.includes(vue)) vue = vuePente(dernierPente.pente);
+    zones.vues.innerHTML = boutonsVues(noms);
+    return;
+  }
   const vues = dernier === null ? [] : vuesDisponibles(dernier.resultat);
   if (dernier !== null && (vue === null || !vues.includes(vue))) vue = vueGouvernante(dernier.resultat);
-  zones.vues.innerHTML = vues
-    .map((v) => `<button type="button" data-vue="${echapper(v)}" aria-pressed="${v === vue}">${notationHtml(v)}</button>`)
-    .join('');
+  zones.vues.innerHTML = boutonsVues(vues);
 }
 
 function renduDessin(): void {
+  if (dernierPente !== null) {
+    zones.coupe.innerHTML = vue === null ? '' : coupePente(dernierPente.calcul, dernierPente.pente, vue);
+    return;
+  }
   zones.coupe.innerHTML = dernier === null || vue === null ? '' : coupe(dernier.calcul, dernier.resultat, vue, optionsDessin());
+}
+
+/** Export d'une pente : note, coupe, classeur en valeurs, resultats en CSV. */
+function exporterPente(action: string, e: { calcul: Calcul; pente: ResultatPente }): void {
+  const infos = cartouche();
+  if (action === 'exporter-note' || action === 'exporter-note-pdf') {
+    const note = notePente(e.calcul, e.pente, infos);
+    if (action === 'exporter-note-pdf') void telechargerNotePdf('sol-renforce-note.pdf', note, STYLES_TRACE).catch(() => ouvrirOuTelecharger('sol-renforce-note.html', noteDeCalculHtml(note, STYLES_TRACE)));
+    else ouvrirOuTelecharger('sol-renforce-note.html', noteDeCalculHtml(note, STYLES_TRACE));
+  } else if (action === 'exporter-coupe') {
+    if (vue === null) return montrerErreur(textes().messages.rienAExporter);
+    telecharger('sol-renforce-coupe.svg', svgAutonome(coupePente(e.calcul, e.pente, vue), STYLES_TRACE), 'image/svg+xml;charset=utf-8');
+  } else if (action === 'exporter-excel') {
+    const classeur = classeurPente(e.calcul, e.pente, { ...infos, titre: exige<HTMLElement>('header h1').textContent ?? 'sol-renforce' });
+    const f = fichierExcel(classeur, e.calcul.donnees.generation);
+    telecharger(f.nom, f.octets, TYPE_XLSX);
+  } else if (action === 'exporter-resultats') {
+    telecharger('sol-renforce-resultats.csv', resultatsEnCsv(blocsEnTexte(blocsPente(e.calcul, e.pente))), 'text/csv;charset=utf-8');
+  }
 }
 
 /** La combinaison interne la plus chargee : son tableau des lits s'ouvre d'abord. */
@@ -240,6 +276,7 @@ function dessinerLits(): void {
 
 function viderResultats(): void {
   dernier = null;
+  dernierPente = null;
   vue = null;
   combinaison = null;
   zones.vues.innerHTML = '';
@@ -259,15 +296,30 @@ function recalculer(): void {
     viderResultats();
     return;
   }
-  let resultat: Resultat;
+  let ouvrage: ResultatOuvrage;
   try {
-    resultat = verifier(lecture.calcul);
+    ouvrage =
+      lecture.calcul.ouvrage === 'pente'
+        ? { ouvrage: 'pente', pente: verifierPenteSaisie(lecture.calcul), methode: lecture.calcul.methode ?? 'bishop' }
+        : { ouvrage: 'mur', mur: verifier(lecture.calcul) };
   } catch (e) {
     montrerErreur(messageDErreur(e));
     viderResultats();
     return;
   }
   montrerErreur(null);
+  if (ouvrage.ouvrage === 'pente') {
+    dernier = null;
+    dernierPente = { calcul: lecture.calcul, pente: ouvrage.pente };
+    zones.verdicts.innerHTML = pentesHtml(ouvrage.pente, ouvrage.methode);
+    zones.volets.innerHTML = '';
+    zones.lits.innerHTML = '';
+    dessinerVues();
+    renduDessin();
+    return;
+  }
+  const resultat: Resultat = ouvrage.mur;
+  dernierPente = null;
   dernier = { calcul: lecture.calcul, resultat };
   zones.verdicts.innerHTML = verdictsHtml(resultat);
   zones.volets.innerHTML = voletsHtml(resultat);
@@ -435,6 +487,7 @@ document.addEventListener('click', (evenement) => {
   }
 
   if (!action.startsWith('exporter-')) return;
+  if (dernierPente !== null) return exporterPente(action, dernierPente);
   if (dernier === null) return montrerErreur(textes().messages.rienAExporter);
   const e = dernier;
   if (action === 'exporter-note' || action === 'exporter-note-pdf') {

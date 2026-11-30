@@ -64,9 +64,10 @@ describe('format de sauvegarde : ouvrage et methode', () => {
   });
 
   it('choix inconnus ignores', () => {
-    const s = relire(JSON.stringify({ format: 'sol-renforce/1', ouvrage: 'x', methode: 'mp-constante' }));
+    const s = relire(JSON.stringify({ format: 'sol-renforce/1', ouvrage: 'x', methode: 'morgenstern' }));
     expect(s.ouvrage).toBe('mur');
     expect(s.methode).toBe('bishop');
+    expect(relire(JSON.stringify({ format: 'sol-renforce/1', methode: 'mp-demi-sinus' })).methode).toBe('mp-demi-sinus');
   });
 });
 
